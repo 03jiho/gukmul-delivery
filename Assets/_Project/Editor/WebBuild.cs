@@ -12,6 +12,9 @@ public static class WebBuild
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
         // 압축 헤더를 못 보내는 서버(간단한 로컬 서버, GitHub Pages)에서도 열리게 한다
         PlayerSettings.WebGL.decompressionFallback = true;
+        PlayerSettings.WebGL.template = "PROJECT:Gukmul";
+        // 파일 이름에 내용의 해시를 넣어서, 새로 올렸을 때 브라우저가 옛날 파일을 쓰지 않게 한다
+        PlayerSettings.WebGL.nameFilesAsHashes = true;
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = new[] { "Assets/_Project/Scenes/Town.unity" },
