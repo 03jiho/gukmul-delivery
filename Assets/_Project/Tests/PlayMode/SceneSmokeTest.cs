@@ -5,9 +5,14 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
-/// <summary>Prototype 씬을 실제로 달려 보는 테스트. 자동 운전이 코스를 완주한다.</summary>
-public class PrototypeSmokeTest
+/// <summary>씬을 실제로 달려 보는 테스트. 자동 운전이 코스를 완주한다. 두 씬은 코스가 같아서 결과도 같아야 한다.</summary>
+public class PrototypeSmokeTest : SceneSmokeTest { protected override string Scene => "Prototype"; }
+public class TownSmokeTest : SceneSmokeTest { protected override string Scene => "Town"; }
+
+public abstract class SceneSmokeTest
 {
+    protected abstract string Scene { get; }
+
     // 도로를 따라가는 점 (x, z). 상자 3개를 비껴 간다.
     static readonly Vector2[] Route =
     {
@@ -25,7 +30,7 @@ public class PrototypeSmokeTest
 
     IEnumerator Load()
     {
-        SceneManager.LoadScene("Prototype");
+        SceneManager.LoadScene(Scene);
         yield return null;
         yield return null;
         gm = Object.FindAnyObjectByType<GameManager>();
@@ -56,7 +61,7 @@ public class PrototypeSmokeTest
     static bool NearHazard(Vector3 p) =>
         p.z > 58f || Mathf.Abs(p.z - 21f) < 7f && p.x < 5f || Mathf.Abs(p.z - 41f) < 7f && p.x < 5f;
 
-    void Report(string name) => Debug.Log($"[LAP] {name}: 완료={gm.Delivered} 시간={gm.Elapsed:0.0} 국물={gm.soup.Amount:0.0} " +
+    void Report(string name) => Debug.Log($"[LAP] {Scene} {name}: 완료={gm.Delivered} 시간={gm.Elapsed:0.0} 국물={gm.soup.Amount:0.0} " +
         $"점수={gm.soup.tuning.Score(gm.soup.Amount, gm.Elapsed)} 가속={gm.soup.LostBy(SpillCause.Accel):0.0} 제동={gm.soup.LostBy(SpillCause.Brake):0.0} " +
         $"커브={gm.soup.LostBy(SpillCause.Turn):0.0} 턱={gm.soup.LostBy(SpillCause.Bump):0.0} 충돌={gm.soup.LostBy(SpillCause.Crash):0.0}");
 
