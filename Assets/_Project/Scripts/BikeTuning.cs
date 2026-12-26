@@ -1,0 +1,43 @@
+using UnityEngine;
+
+namespace Gukmul
+{
+    /// <summary>오토바이 속도와 핸들링. 값은 Inspector에서 조정한다 (플레이 중 변경도 즉시 반영).</summary>
+    [CreateAssetMenu(menuName = "국물배달/Bike Tuning", fileName = "BikeTuning")]
+    public class BikeTuning : ScriptableObject
+    {
+        [Header("속도")]
+        [Tooltip("최고 속도 (m/s). 16 m/s ≈ 58 km/h")]
+        public float maxSpeed = 16f;
+        [Tooltip("정지 상태에서의 가속도 (m/s²). 최고 속도에 가까울수록 줄어든다")]
+        public float acceleration = 8f;
+        [Tooltip("브레이크 감속도 (m/s²)")]
+        public float brakeDeceleration = 12f;
+        [Tooltip("손을 뗐을 때 속도가 줄어드는 비율 (1/s)")]
+        public float coastDrag = 0.5f;
+        public float reverseMaxSpeed = 4f;
+        public float reverseAcceleration = 4f;
+
+        [Header("핸들링")]
+        [Tooltip("최대 회전 속도 (도/초)")]
+        public float turnRate = 100f;
+        [Tooltip("속도(최고 속도 대비 0~1)에 따른 조향 배율")]
+        public AnimationCurve steerBySpeed = new AnimationCurve(
+            new Keyframe(0f, 0f), new Keyframe(0.15f, 1f), new Keyframe(1f, 0.5f));
+        [Tooltip("조향 입력이 따라오는 속도 (1/s). 낮을수록 부드럽다")]
+        public float steerResponse = 5f;
+        [Tooltip("옆으로 미끄러지는 것을 잡아주는 힘 (1/s)")]
+        public float lateralGrip = 10f;
+
+        [Header("서스펜션 (바퀴 스프링)")]
+        [Tooltip("출렁임 빠르기 (Hz). 높을수록 단단하다")]
+        public float suspensionFrequency = 3f;
+        [Tooltip("출렁임이 멎는 정도 (0~1). 1이면 한 번에 멎는다")]
+        [Range(0f, 1f)] public float suspensionDamping = 0.6f;
+
+        [Header("모양")]
+        [Tooltip("커브에서 차체가 기우는 최대 각도")]
+        public float maxLean = 25f;
+        public float leanResponse = 6f;
+    }
+}
