@@ -22,6 +22,18 @@
 |---|---|---|---|---|
 | 주아 (Jua) | The Jua Project Authors | SIL Open Font License 1.1 (전문: `Assets/_Project/Art/Fonts/OFL.txt`) | https://github.com/google/fonts/tree/main/ofl/jua | 2026-12-26 |
 
+### 소리
+
+모두 **CC0 1.0**입니다. `Assets/_Project/Audio/`에 쓰는 것만 이름을 바꿔 넣었습니다.
+
+| 에셋 | 제작자 | 페이지 | 받은 파일 | 쓴 곳 | 받은 날 |
+|---|---|---|---|---|---|
+| Cozy Puzzle Title | MintoDog | https://opengameart.org/content/cozy-puzzle-title | cozy_puzzle_title_bpm95.ogg | `music_title` | 2026-12-26 |
+| Cozy Puzzle In-Game 1 | MintoDog | https://opengameart.org/content/cozy-puzzle-in-game-1 | cozy_puzzle_in-game_1_bpm118.ogg | `music_drive` | 2026-12-26 |
+| Interface Sounds 1.0 | Kenney | https://opengameart.org/content/interface-sounds | kenney_interfaceSounds.zip | `click` `accept` `star` `delivered` `failed` `violation` `tick` | 2026-12-26 |
+| 100 CC0 SFX | rubberduck | https://opengameart.org/content/100-cc0-sfx | 100-CC0-SFX_0.zip | `crash_*` `bump_*` | 2026-12-26 |
+| 40 CC0 water / splash / slime SFX | rubberduck | https://opengameart.org/content/40-cc0-water-splash-slime-sfx | water-splash-slime-sfx.zip | `splash_*` | 2026-12-26 |
+
 ## 직접 만든 것
 
-오토바이와 배달원, 냄비와 국물, 한글 간판(폰트 없이 획을 직접 그림), 노면 무늬, 노을 하늘 셰이더
+엔진·브레이크·빗소리(코드로 계산해서 만듦, `GameAudio.cs`), 오토바이와 배달원, 냄비와 국물, 한글 간판(폰트 없이 획을 직접 그림), 노면 무늬, 노을 하늘 셰이더
