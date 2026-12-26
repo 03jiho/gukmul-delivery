@@ -10,7 +10,7 @@
 | Unity 에디터 | 6000.6.2f1 설치됨 (Unity Hub) |
 | 빌드 모듈 | WebGL, Windows Standalone 설치됨 |
 | Git | `main` 브랜치, 원격 저장소 없음 (로컬만) |
-| 진행 단계 | **2단계 완료 — 확인 대기** |
+| 진행 단계 | **3단계 완료 — 확인 대기** |
 
 ## 기술 결정
 
@@ -63,7 +63,7 @@
 
 - 1순위: **Kenney** (CC0). 사용 예정 후보: City Kit (Roads, Suburban, Commercial), Car Kit, Food Kit, Mini Characters, Particle Pack, Impact/Interface Sounds
 - 2순위: Quaternius (CC0), Poly Pizza의 CC0 모델
-- 스타일 통일: 텍스처 대신 **공용 팔레트 텍스처 한 장 + 공용 Toon/Lit 머티리얼**로 색을 맞춤
+- 스타일 통일: Kenney 모델의 **팔레트 텍스처를 색만 바꿔** 지붕·벽 색 조합 4가지를 만들고, 팩마다 재질을 공유함 (`Tools/make_textures.py`)
 - 받은 에셋은 모두 `CREDITS.md`에 이름, 제작자, 출처 URL, 라이선스를 기록
 - 직접 받아야 하는 파일은 단계를 시작할 때 파일 이름과 받는 곳을 알려드림
 
@@ -73,7 +73,7 @@
 Assets/_Project/
   Scripts/      주행, 국물, 게임 흐름, UI
   Settings/     BikeTuning, SoupTuning 등 ScriptableObject, URP/Volume 설정
-  Scenes/       Main.unity (1~2단계), Town.unity (3단계부터)
+  Scenes/       Prototype.unity (손맛 시험용), Town.unity (3단계부터, 실제 게임)
   Art/          가져온 에셋, 머티리얼, 팔레트
   Audio/
 ```
@@ -91,9 +91,9 @@ Assets/_Project/
 - [x] 도착 지점에서 멈추면 결과 화면 (남은 국물, 시간, 점수), 국물 0이면 실패 화면, 다시 하기 (버튼 / Enter / R)
 - [x] 테스트: EditMode 3개 (국물 규칙, 점수), PlayMode 스모크 1개 (씬 열고 주행 → 목적지 도착 → 결과 화면)
 
-씬은 `Assets/_Project/Scenes/Prototype.unity`이고, 메뉴 **국물배달 > 1단계 테스트 씬 다시 만들기**로 다시 만들 수 있습니다 (튜닝 값은 유지).
+씬은 `Assets/_Project/Scenes/Prototype.unity`이고, 메뉴 **국물배달 > 시험용 씬(Prototype) 다시 만들기**로 다시 만들 수 있습니다 (튜닝 값은 유지).
 
-### 2단계 — 손맛 다듬기 ✅ (확인 대기)
+### 2단계 — 손맛 다듬기 ✅
 - [x] 핸들링: 속도별 조향, 핸들 복귀 속도 분리, 가속 입력이 차오름, Shift로 살살 몰기, 가속·제동 때 차체가 들리고 숙임
 - [x] Cinemachine 카메라: 속도에 따라 화각과 거리 변경, 커브 안쪽을 미리 봄
 - [x] 카메라 흔들림 (충돌, 방지턱). `Chase Camera`의 Shake로 세기 조절, 0이면 끔
@@ -104,13 +104,19 @@ Assets/_Project/
 
 테스트: EditMode 3개, PlayMode 3개 (조심/적당히/거칠게 완주, 실패 화면, 지름길 없음)
 
-### 3단계 — 거리 한 블록, 최종 화질로 스타일 확정
-- [ ] Kenney 에셋으로 거리 한 블록 구성
-- [ ] 해 질 녘 조명: 낮은 각도의 주황 태양, 보라와 남색 하늘(그라디언트 스카이박스), 안개
-- [ ] 가로등과 창문 불빛 (Emission과 Bloom)
-- [ ] 후처리: Bloom, Color Adjustments, Tonemapping, Vignette, 필요하면 Color Lookup
-- [ ] 공용 팔레트와 머티리얼로 색 통일
-- [ ] 스크린샷으로 스타일 확인 → 확정
+### 3단계 — 거리 한 블록, 최종 화질로 스타일 확정 ✅ (확인 대기)
+- [x] Kenney 에셋으로 거리 한 블록: 가게 거리, 주택가, 전봇대와 전선, 가로등, 주차된 차, 한글 간판
+- [x] 해 질 녘 조명: 첫 직선 정면으로 지는 낮은 해, 그라디언트 하늘과 구름(셰이더), 안개, 먼 산과 건물
+- [x] 가로등과 창문, 간판 불빛 (Emission과 Bloom). 가로등은 실제 조명 대신 더해지는 그림이라 가벼움
+- [x] 후처리: Bloom, Color Adjustments, Split Toning, Tonemapping, Vignette → `Settings/DuskVolume.asset`에서 조정
+- [x] 팔레트 색 변형으로 색 통일
+- [x] 새 스쿠터와 배달원 모델, 전조등과 후미등
+- [x] 웹 빌드도 고화질(PC) 설정을 쓰게 바꿈 (전에는 Mobile). 성능은 4단계 시험 빌드에서 확인
+- [ ] 스크린샷과 직접 플레이로 스타일 확정
+
+씬은 `Assets/_Project/Scenes/Town.unity`이고, 코스(충돌체)는 `Prototype.unity`와 같아서 손맛과 점수 균형이 그대로입니다. 메뉴 **국물배달 > 동네 씬(Town) 다시 만들기**로 다시 만들 수 있습니다 (씬에서 손으로 바꾼 것은 사라지고, 튜닝·후처리 값은 유지).
+
+테스트: EditMode 3개, PlayMode 6개 (두 씬에서 각각 완주, 실패 화면, 지름길 없음)
 
 ### 4단계 — 동네 맵과 콘텐츠
 - [ ] 동네 맵 1개 (3단계 스타일로 확장)
@@ -146,3 +152,4 @@ Assets/_Project/
 | 2026-12-26 | 프로젝트 상태 확인, PLAN.md 작성 |
 | 2026-12-26 | 1단계 완료: 주행, 국물 규칙, HUD, 결과 화면, 테스트 코스. 방지턱이 튀는 문제 때문에 바퀴 충돌체를 서스펜션으로 교체 |
 | 2026-12-26 | 1단계 재검토 후 보완, 2단계 완료: 손맛, Cinemachine, 국물 출렁임·방울·김, HUD 반응 |
+| 2026-12-26 | 3단계 완료: 해 질 녘 거리 한 블록(Town), 노을 하늘·후처리, 한글 간판, 새 스쿠터. Kenney 에셋 4종 추가 |
