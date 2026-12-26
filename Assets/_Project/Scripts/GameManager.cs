@@ -19,16 +19,14 @@ namespace Gukmul
         public float deliverMaxSpeed = 1.5f;
 
         [Header("HUD")]
-        public RectTransform soupFill;
-        public Image soupFillImage;
-        public Text soupText, timeText, speedText, hintText;
-        public Color soupFull = new Color(1f, 0.62f, 0.2f);
-        public Color soupLow = new Color(0.9f, 0.2f, 0.15f);
+        public Text timeText, speedText, hintText;
 
         [Header("결과")]
         public GameObject resultPanel;
         public Text resultTitle, resultBody;
         public Button retryButton;
+        [Tooltip("실패했을 때 쏟아지는 장면을 보여주고 나서 결과 창을 띄우는 시간 (초)")]
+        public float failDelay = 0.8f;
 
         public float Elapsed { get; private set; }
         public bool Finished { get; private set; }
@@ -42,6 +40,7 @@ namespace Gukmul
 
         void Update()
         {
+            speedText.text = $"{Mathf.Abs(bike.ForwardSpeed) * 3.6f:0} km/h";
             if (Finished)
             {
                 var k = Keyboard.current;
@@ -50,12 +49,7 @@ namespace Gukmul
             }
 
             Elapsed += Time.deltaTime;
-            float ratio = soup.Ratio;
-            soupFill.anchorMax = new Vector2(ratio, 1f);
-            soupFillImage.color = Color.Lerp(soupLow, soupFull, ratio);
-            soupText.text = $"국물 {ratio * 100f:0}%";
             timeText.text = $"{Elapsed:0.0}초";
-            speedText.text = $"{Mathf.Abs(bike.ForwardSpeed) * 3.6f:0} km/h";
 
             Vector3 toGoal = goal.position - bike.transform.position;
             toGoal.y = 0f;
@@ -77,7 +71,7 @@ namespace Gukmul
             bike.steer = 0f;
             hintText.text = "";
 
-            resultPanel.SetActive(true);
+            Invoke(nameof(ShowResult), delivered ? 0f : failDelay);
             string worst = WorstCause();
             if (delivered)
             {
@@ -94,6 +88,8 @@ namespace Gukmul
                 resultBody.text = $"국물이 다 쏟아졌어요.\n{worst}\n\nShift를 누르면 살살 몰 수 있어요.";
             }
         }
+
+        void ShowResult() => resultPanel.SetActive(true);
 
         string WorstCause()
         {

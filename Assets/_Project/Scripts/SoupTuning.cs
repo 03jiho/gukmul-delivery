@@ -39,7 +39,7 @@ namespace Gukmul
         [Tooltip("이 시간보다 빨리 도착하면 남은 초만큼 보너스")]
         public float parTime = 60f;
         [Tooltip("기준 시간보다 1초 빠를 때마다 받는 점수")]
-        public float timePoints = 20f;
+        public float timePoints = 30f;
 
         /// <summary>그 원인으로 1초에 줄어드는 양. 임계값을 넘은 만큼만 센다. 급가속은 +, 급정거는 - 가속도.</summary>
         public float LossRate(SpillCause cause, float accel)
