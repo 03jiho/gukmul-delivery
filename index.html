@@ -89,9 +89,9 @@
     }
     const slow = drawsWithCpu();
 
-    // 원래 해상도로 시작하고(1920x1080까지), 끊기는 컴퓨터에서만 그리는 크기를 줄인다
+    // 글자는 항상 화면 해상도로 그린다. 3D 장면은 1920x1080까지, 끊기는 컴퓨터에서는 더 작게 그린다
     let quality = slow ? 0.5 : 1;
-    const ratio = () => quality * Math.min(window.devicePixelRatio || 1, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight)));
+    const sceneScale = () => quality * Math.min(1, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight)) / (window.devicePixelRatio || 1));
 
     function adaptQuality(apply) {
       let last = 0, sum = 0, count = 0, before = null, slowTurns = 0, failures = 0;
@@ -122,15 +122,14 @@
 
     const config = {
       arguments: [],
-      dataUrl: "Build/2cd71fd4a358b44af770b40eb656b0db.data.unityweb",
+      dataUrl: "Build/5112b2aefb33bcfca5bc6614b0e77aca.data.unityweb",
       frameworkUrl: "Build/d25ba467e7a56ff6ad92506c6c01d2e2.framework.js.unityweb",
-      codeUrl: "Build/0831737a2ff11ef22aec2fbd6bc66b17.wasm.unityweb",
+      codeUrl: "Build/ef0131fc9861b66896a0a867424ac36a.wasm.unityweb",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "DefaultCompany",
       productName: "국물 배달 대작전",
       productVersion: "1.0.0",
       fullscreenElementID: "game",
-      devicePixelRatio: ratio(),
       showBanner: (msg, type) => type === "error" ? fail("게임을 여는 중 문제가 생겼어요. " + msg) : console.warn(msg),
     };
 
@@ -138,7 +137,7 @@
     $("anyway").onclick = () => { $("gpu").hidden = true; canvas.focus(); };
 
     const script = document.createElement("script");
-    script.src = "Build/ab31e0549bdcf9b53bc430d0de0ab884.loader.js";
+    script.src = "Build/25a14409ae55e7b1f81845dfea84d249.loader.js";
     script.onerror = () => fail("게임 파일을 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.");
     script.onload = () => createUnityInstance(canvas, config, p => {
       $("soup").setAttribute("y", 135 - 68 * p);
@@ -148,7 +147,8 @@
       $("full").hidden = false;
       // 단추에 초점이 남으면 Enter가 다시 눌리므로 게임으로 돌려준다
       $("full").onclick = () => { unity.SetFullscreen(1); canvas.focus(); };
-      const apply = () => { unity.Module.devicePixelRatio = ratio(); };
+      const apply = () => { unity.SendMessage("RenderQuality", "SetScale", sceneScale()); };
+      apply();
       addEventListener("resize", apply);
       if (!slow) adaptQuality(apply);
       if ($("gpu").hidden) canvas.focus();
