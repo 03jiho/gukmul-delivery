@@ -47,6 +47,7 @@ public class SoupTuningTests
         Assert.AreEqual(5, t.Stars(1f, 1f));
         Assert.AreEqual(1, t.Stars(0.05f, 0f), "도착만 하면 최소 1개");
         Assert.Less(t.Stars(1f, 0f), 5, "안 쏟아도 아슬아슬하게 도착하면 만점은 아니다");
+        Assert.Less(t.Stars(1f, 1f, 2), 5, "신호를 어기면 만점이 아니다");
         Assert.Less(t.Stars(0.4f, 1f), 4, "빨라도 많이 쏟으면 별이 적다");
         for (float s = 0f; s < 1f; s += 0.1f)
             Assert.GreaterOrEqual(t.Stars(s + 0.1f, 0.3f), t.Stars(s, 0.3f), "국물이 많을수록 별이 줄지 않는다");

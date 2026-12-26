@@ -39,6 +39,11 @@ public abstract class DrivingTests
     protected IEnumerator Drive(Vector2[] corners, float cruise, float slow)
     {
         var route = new List<Vector2>();
+        // 길 가운데를 따라 달리다가 끝에서만 손님 쪽으로 붙는다 (차선 사이로 지나간다)
+        static Vector2 Along(Vector2 from, Vector2 to) => Mathf.Abs(to.x - from.x) > Mathf.Abs(to.y - from.y) ? new Vector2(Mathf.Sign(to.x - from.x), 0) : new Vector2(0, Mathf.Sign(to.y - from.y));
+        static Vector2 OnLine(Vector2 p, Vector2 line, Vector2 dir) => dir.x != 0 ? new Vector2(p.x, line.y) : new Vector2(line.x, p.y);
+        Vector2 first = Along(corners[0], corners[1]);
+        route.Add(OnLine(corners[0] + first * 10f, corners[1], first));
         for (int c = 1; c < corners.Length - 1; c++)
         {
             Vector2 into = (corners[c] - corners[c - 1]).normalized, away = (corners[c + 1] - corners[c]).normalized;
@@ -46,9 +51,12 @@ public abstract class DrivingTests
             route.Add(corners[c] - into * 5 + away * 3);
             route.Add(corners[c] + away * 12);
         }
-        route.Add(corners[corners.Length - 1]);
+        Vector2 goal = corners[corners.Length - 1], lastCorner = corners[corners.Length - 2], last = Along(lastCorner, goal);
+        route.Add(OnLine(goal - last * 12f, lastCorner, last));
+        route.Add(goal);
 
         int i = 0;
+        gm.soup.Crashed += v => { if (v > 1.5f) Debug.Log($"[LAP]   충돌 {v:0.0}m/s 위치 {bike.transform.position} 시간 {gm.Elapsed:0.0}"); };
         float limit = Time.time + 120f;
         while (!gm.Finished && Time.time < limit)
         {
@@ -62,6 +70,14 @@ public abstract class DrivingTests
                 || bumps.Any(b => { Vector3 d = bike.transform.InverseTransformPoint(b); return d.z > -2f && d.z < 11f && Mathf.Abs(d.x) < 5f; });
             float target = careful ? slow : cruise;
             if (i == route.Count - 1 && to.magnitude < 4f) target = 0f;
+            // 신호와 앞에 있는 차, 사람
+            if (gm.traffic != null)
+            {
+                Vector3 dir = bike.transform.forward, front = bike.transform.position + dir;
+                float room = Mathf.Min(gm.traffic.DistanceToRed(front, dir, bike.ForwardSpeed, 6f),
+                    Traffic.Gap(front, dir, 0.45f, 16f, bike.GetComponent<Rigidbody>(), out _) - 2f) - 0.5f;
+                if (!float.IsInfinity(room)) target = Mathf.Min(target, Mathf.Sqrt(2f * 4.5f * Mathf.Max(0f, room)));
+            }
             float diff = target - bike.ForwardSpeed;
             bike.throttle = target <= 0f && bike.ForwardSpeed < 0.5f ? 0f : Mathf.Clamp(diff, -1f, 1f);
             yield return new WaitForFixedUpdate();
@@ -69,8 +85,8 @@ public abstract class DrivingTests
         yield return null;
     }
 
-    protected void Report(string name) => Debug.Log($"[LAP] {name}: 완료={gm.Delivered} 별={gm.Stars} 시간={gm.Elapsed:0.0}/{gm.Current.timeLimit:0} 국물={gm.soup.Amount:0.0} " +
-        $"점수={gm.soup.tuning.Score(gm.soup.Amount, gm.TimeLeft)} 가속={gm.soup.LostBy(SpillCause.Accel):0.0} 제동={gm.soup.LostBy(SpillCause.Brake):0.0} " +
+    protected void Report(string name) => Debug.Log($"[LAP] {name}: 완료={gm.Delivered} 별={gm.Stars} 시간={gm.Elapsed:0.0}/{gm.Current.timeLimit:0} 국물={gm.soup.Amount:0.0} 위반={gm.Violations} " +
+        $"점수={gm.soup.tuning.Score(gm.soup.Amount, gm.TimeLeft, gm.Violations)} 가속={gm.soup.LostBy(SpillCause.Accel):0.0} 제동={gm.soup.LostBy(SpillCause.Brake):0.0} " +
         $"커브={gm.soup.LostBy(SpillCause.Turn):0.0} 턱={gm.soup.LostBy(SpillCause.Bump):0.0} 충돌={gm.soup.LostBy(SpillCause.Crash):0.0}");
 }
 
@@ -129,9 +145,9 @@ public class TownTests : DrivingTests
 {
     static readonly Vector2[][] Routes =
     {
-        new Vector2[] { new(2, 18), new(0, 80), new(60, 80), new(56.5f, 104) },
-        new Vector2[] { new(62, 112), new(60, 160), new(120, 160), new(122.5f, 44) },
-        new Vector2[] { new(100, 2), new(0, 0), new(-2.5f, 142) },
+        new Vector2[] { new(2, 18), new(0, 80), new(60, 80), new(58.2f, 104) },
+        new Vector2[] { new(62, 112), new(60, 160), new(120, 160), new(120.6f, 44) },
+        new Vector2[] { new(100, 2), new(0, 0), new(-0.5f, 142) },
     };
 
     IEnumerator FullShift(string name, float cruise, float slow, bool gentle)
@@ -147,6 +163,8 @@ public class TownTests : DrivingTests
             yield return Drive(Routes[i], cruise, slow);
             Report($"{gm.Current.food} {name}");
             Assert.IsTrue(gm.Delivered, $"{name} 몰면 제한시간 안에 배달할 수 있어야 함: {gm.Current.food}");
+            Assert.AreEqual(0, gm.Violations, "신호를 지키고 사람을 피하면 감점이 없어야 함");
+            Assert.AreEqual(gm.Current.rain, gm.weather.Raining);
             stars += gm.Stars;
             gm.Next();
             yield return null;
@@ -192,6 +210,113 @@ public class TownTests : DrivingTests
         yield return new WaitForSeconds(3f);
         Assert.Less(Mathf.Abs(bike.ForwardSpeed), 1f, "차에 막혀 있어야 함");
         Assert.AreEqual(before, gm.soup.Amount, 1f, "막혀서 서 있는데 국물이 줄면 안 됨");
+    }
+
+    [UnityTest]
+    public IEnumerator RedLight_CostsPoints_GreenDoesNot()
+    {
+        yield return Load("Town");
+        Accept(false);
+        var s = gm.traffic.signals[0];
+        foreach (var want in new[] { SignalLight.Green, SignalLight.Red })
+        {
+            int before = gm.Violations;
+            bike.throttle = 0f;
+            // 신호가 막 바뀌었을 때 들어간다
+            float limit = Time.time + 40f;
+            while (s.Light(gm.traffic, true) == want && Time.time < limit) yield return new WaitForFixedUpdate();
+            while (s.Light(gm.traffic, true) != want && Time.time < limit) yield return new WaitForFixedUpdate();
+            Assert.AreEqual(want, s.Light(gm.traffic, true));
+            bike.Place(s.transform.position + new Vector3(0f, 0f, -9f), Quaternion.identity);
+            bike.throttle = 1f;
+            yield return new WaitForSeconds(1.5f);
+            Assert.AreEqual(before + (want == SignalLight.Red ? 1 : 0), gm.Violations, $"{want}에 들어갔을 때");
+        }
+        Assert.Less(gm.soup.tuning.Score(100f, 10f, gm.Violations), gm.soup.tuning.Score(100f, 10f));
+    }
+
+    [UnityTest]
+    public IEnumerator Pedestrian_HopsAndCostsPoints()
+    {
+        yield return Load("Town");
+        Accept(false);
+        var walker = gm.traffic.people.First(p => p.signal == null);
+        bike.Place(walker.transform.position + new Vector3(0f, 0f, -8f), Quaternion.identity);
+        bike.throttle = 1f;
+        yield return new WaitForSeconds(3f);
+        Assert.AreEqual(1, gm.Violations);
+    }
+
+    [UnityTest]
+    public IEnumerator Traffic_KeepsMoving_WithoutOverlap()
+    {
+        yield return Load("Town");
+        bike.Place(new Vector3(90f, 0f, 82f), Quaternion.identity);   // 차가 안 다니는 곳
+        yield return new WaitForFixedUpdate();
+        Time.timeScale = 20f;
+        var cars = gm.traffic.cars;
+        var travelled = new float[cars.Length];
+        float closest = float.MaxValue, end = Time.time + 120f;
+        int ranRed = 0;
+        var inside = new bool[cars.Length];
+        while (Time.time < end)
+        {
+            for (int i = 0; i < cars.Length; i++)
+            {
+                travelled[i] += cars[i].Speed * Time.fixedDeltaTime;
+                Vector3 p = cars[i].GetComponent<Rigidbody>().position;
+                for (int j = 0; j < i; j++) closest = Mathf.Min(closest, Vector3.Distance(p, cars[j].GetComponent<Rigidbody>().position));
+                bool now = false;
+                foreach (var s in gm.traffic.signals)
+                {
+                    Vector3 d = p - s.transform.position;
+                    // 앞 범퍼가 정지선을 막 넘은 때. 노란불에 넘는 것은 괜찮으니 반대쪽이 초록일 때만 센다
+                    float line = TrafficSignal.StopLine - cars[i].nose - 0.5f;
+                    if (Mathf.Abs(d.x) > line || Mathf.Abs(d.z) > line) continue;
+                    now = true;
+                    if (!inside[i] && s.Light(gm.traffic, Mathf.Abs(d.z) < Mathf.Abs(d.x)) == SignalLight.Green)
+                    {
+                        ranRed++;
+                        Debug.Log($"[LAP]   신호 위반: 차 {i} 위치 {p} 속도 {cars[i].Speed:0.0} 시각 {gm.traffic.Clock:0.0}");
+                    }
+                }
+                inside[i] = now;
+            }
+            yield return new WaitForFixedUpdate();
+        }
+        Debug.Log($"[LAP] 차 {cars.Length}대 2분: 가장 가까운 두 차 {closest:0.0}m, 이동 {travelled.Min():0}~{travelled.Max():0}m, 신호 위반 {ranRed}");
+        Assert.Greater(closest, 3.5f, "차끼리 겹치면 안 됨");
+        Assert.Greater(travelled.Min(), 250f, "멈춰 버린 차가 있으면 안 됨");
+        Assert.AreEqual(0, ranRed, "차는 신호를 지켜야 함");
+    }
+
+    [UnityTest]
+    public IEnumerator Rain_MakesBrakingLonger_AndSlides()
+    {
+        yield return Load("Town");
+        Accept(false);
+        var result = new List<(float stop, float slide)>();
+        foreach (bool wet in new[] { false, true })
+        {
+            bike.wet = wet;
+            bike.steer = 0f;
+            bike.Place(new Vector3(60f, 0f, 146f), Quaternion.Euler(0f, 180f, 0f));
+            bike.throttle = 1f;
+            yield return new WaitForSeconds(1.2f);
+            Vector3 from = bike.transform.position;
+            bike.throttle = -1f;
+            while (bike.ForwardSpeed > 0.6f) yield return new WaitForFixedUpdate();
+            float stop = Vector3.Distance(from, bike.transform.position);
+
+            bike.throttle = 0f;
+            var rb = bike.GetComponent<Rigidbody>();
+            bike.Place(new Vector3(60f, 0f, 110f), Quaternion.identity);
+            rb.linearVelocity = Vector3.right * 2f;
+            yield return new WaitForSeconds(0.3f);
+            result.Add((stop, Mathf.Abs(rb.linearVelocity.x)));
+        }
+        Assert.Greater(result[1].stop, result[0].stop * 1.1f, "젖으면 늦게 서야 함");
+        Assert.Greater(result[1].slide, result[0].slide * 2f, "젖으면 더 미끄러져야 함");
     }
 
     [UnityTest]
