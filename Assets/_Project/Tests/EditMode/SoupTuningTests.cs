@@ -36,8 +36,19 @@ public class SoupTuningTests
     [Test]
     public void Score_RewardsSoupAndSpeed()
     {
-        Assert.AreEqual(Mathf.RoundToInt(100 * t.soupPoints + (t.parTime - 30f) * t.timePoints), t.Score(100f, 30f));
-        Assert.AreEqual(Mathf.RoundToInt(50 * t.soupPoints), t.Score(50f, t.parTime + 100f), "늦으면 시간 보너스 0, 음수 없음");
-        Assert.Greater(t.Score(80f, 20f), t.Score(80f, 40f));
+        Assert.AreEqual(Mathf.RoundToInt(100 * t.soupPoints + 30f * t.timePoints), t.Score(100f, 30f));
+        Assert.AreEqual(Mathf.RoundToInt(50 * t.soupPoints), t.Score(50f, -5f), "늦으면 시간 보너스 0, 음수 없음");
+        Assert.Greater(t.Score(80f, 40f), t.Score(80f, 20f));
+    }
+
+    [Test]
+    public void Stars_NeedBothSoupAndTime()
+    {
+        Assert.AreEqual(5, t.Stars(1f, 1f));
+        Assert.AreEqual(1, t.Stars(0.05f, 0f), "도착만 하면 최소 1개");
+        Assert.Less(t.Stars(1f, 0f), 5, "안 쏟아도 아슬아슬하게 도착하면 만점은 아니다");
+        Assert.Less(t.Stars(0.4f, 1f), 4, "빨라도 많이 쏟으면 별이 적다");
+        for (float s = 0f; s < 1f; s += 0.1f)
+            Assert.GreaterOrEqual(t.Stars(s + 0.1f, 0.3f), t.Stars(s, 0.3f), "국물이 많을수록 별이 줄지 않는다");
     }
 }

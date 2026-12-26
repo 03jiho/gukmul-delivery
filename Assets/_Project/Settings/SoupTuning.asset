@@ -24,5 +24,4 @@ MonoBehaviour:
   crashThreshold: 1.5
   crashLoss: 6
   soupPoints: 10
-  parTime: 60
   timePoints: 30

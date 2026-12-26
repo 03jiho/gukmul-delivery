@@ -43,6 +43,17 @@ namespace Gukmul
 
         void Awake() => rb = GetComponent<Rigidbody>();
 
+        /// <summary>그 자리에 멈춘 상태로 옮긴다 (새 주문을 시작할 때).</summary>
+        public void Place(Vector3 position, Quaternion rotation)
+        {
+            transform.SetPositionAndRotation(position, rotation);
+            rb.position = position;
+            rb.rotation = rotation;
+            rb.linearVelocity = rb.angularVelocity = Vector3.zero;
+            throttleSmoothed = steerSmoothed = lean = pitch = 0f;
+            ForwardSpeed = LongAccel = LatAccel = 0f;
+        }
+
         void Update()
         {
             if (readDevices) ReadDevices();

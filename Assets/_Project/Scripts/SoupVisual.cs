@@ -49,6 +49,15 @@ namespace Gukmul
             BuildDisc();
         }
 
+        /// <summary>음식에 맞는 국물 색. 튀는 방울도 같은 색이 된다.</summary>
+        public void SetColor(Color color)
+        {
+            var m = GetComponent<Renderer>().material;
+            m.SetColor("_BaseColor", color);
+            splash.GetComponent<Renderer>().sharedMaterial = m;
+            dropsPending = 0f;
+        }
+
         void OnEnable() => soup.Spilled += OnSpilled;
         void OnDisable() => soup.Spilled -= OnSpilled;
         void OnDestroy() => Destroy(mesh);

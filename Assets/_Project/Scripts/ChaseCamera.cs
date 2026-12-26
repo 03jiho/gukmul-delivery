@@ -39,6 +39,13 @@ namespace Gukmul
             impulse = GetComponent<CinemachineImpulseSource>();
         }
 
+        /// <summary>오토바이가 순간 이동했을 때 따라가는 과정 없이 바로 뒤로 간다.</summary>
+        public void Snap()
+        {
+            speed01 = corner = 0f;
+            cam.PreviousStateIsValid = false;
+        }
+
         void OnEnable() => soup.Crashed += OnCrashed;
         void OnDisable() => soup.Crashed -= OnCrashed;
 

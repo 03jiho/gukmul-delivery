@@ -13,6 +13,8 @@ namespace Gukmul
         [Tooltip("끄면 국물이 줄지 않는다 (결과 화면 이후)")]
         public bool draining = true;
 
+        /// <summary>음식마다 다른 쏟아지는 정도 (1 = 보통)</summary>
+        public float Sensitivity { get; private set; } = 1f;
         public float Amount { get; private set; }
         public float Ratio => tuning.startAmount > 0f ? Amount / tuning.startAmount : 0f;
         public bool IsEmpty => Amount <= 0f;
@@ -35,7 +37,16 @@ namespace Gukmul
         {
             bike = GetComponent<BikeController>();
             rb = GetComponent<Rigidbody>();
+            Refill(1f);
+        }
+
+        /// <summary>새 음식을 싣는다.</summary>
+        public void Refill(float sensitivity)
+        {
+            Sensitivity = sensitivity;
             Amount = tuning.startAmount;
+            System.Array.Clear(lost, 0, lost.Length);
+            prevVerticalSpeed = 0f;
         }
 
         void FixedUpdate()
@@ -65,7 +76,7 @@ namespace Gukmul
 
         void Spill(SpillCause cause, float amount)
         {
-            amount = Mathf.Min(amount, Amount);
+            amount = Mathf.Min(amount * Sensitivity, Amount);
             if (!draining || amount <= 0f) return;
             Amount -= amount;
             lost[(int)cause] += amount;

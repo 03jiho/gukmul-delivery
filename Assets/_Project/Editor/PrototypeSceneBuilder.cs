@@ -33,17 +33,17 @@ public static class PrototypeSceneBuilder
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         BuildLighting();
         BuildCourse();
-        BuildGameplay();
+        BuildGameplay(new[] { MakeOrder("국밥", "시험 손님", new Vector3(0, 0, 2), 0f, new Vector3(60, 0, 6), 60f, 1f, new Color(0.93f, 0.42f, 0.12f)) });
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
         Debug.Log("[PrototypeSceneBuilder] 저장: " + ScenePath);
     }
 
     /// <summary>목적지, 오토바이, 카메라, HUD. 두 씬에 똑같이 들어간다.</summary>
-    internal static (Transform goal, GameObject bike, Camera cam) BuildGameplay()
+    internal static (Transform goal, GameObject bike, Camera cam) BuildGameplay(Order[] orders)
     {
-        var goal = BuildGoal(new Vector3(60, 0, 6));
-        var bike = BuildBike(new Vector3(0, 0, 2), LoadOrCreate<BikeTuning>(Root + "/Settings/BikeTuning.asset"),
+        var goal = BuildGoal(orders[0].spot.position);
+        var bike = BuildBike(orders[0].shop.position, LoadOrCreate<BikeTuning>(Root + "/Settings/BikeTuning.asset"),
             LoadOrCreate<SoupTuning>(Root + "/Settings/SoupTuning.asset"));
 
         var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -56,7 +56,7 @@ public static class PrototypeSceneBuilder
         var chase = BuildChaseCamera(bike);
         camGo.transform.SetPositionAndRotation(chase.position, chase.rotation);
 
-        BuildUI(bike, goal);
+        BuildUI(bike, goal, chase.GetComponent<ChaseCamera>(), orders);
         return (goal, bike, cam);
     }
 
@@ -349,6 +349,15 @@ public static class PrototypeSceneBuilder
         return mesh;
     }
 
+    internal static Order MakeOrder(string food, string customer, Vector3 shop, float yaw, Vector3 spot, float limit, float sensitivity, Color soup)
+    {
+        var a = new GameObject("Shop - " + food).transform;
+        a.SetPositionAndRotation(shop, Quaternion.Euler(0, yaw, 0));
+        var b = new GameObject("Customer - " + customer).transform;
+        b.position = spot;
+        return new Order { food = food, customer = customer, shop = a, spot = b, timeLimit = limit, sensitivity = sensitivity, soupColor = soup };
+    }
+
     internal static Transform BuildGoal(Vector3 pos)
     {
         var goal = new GameObject("Goal").transform;
@@ -362,9 +371,14 @@ public static class PrototypeSceneBuilder
         return goal;
     }
 
-    internal static void BuildUI(GameObject bike, Transform goal)
+    internal static void BuildUI(GameObject bike, Transform goal, ChaseCamera chase, Order[] orders)
     {
-        var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        // 웹에는 OS 폰트가 없어서, 이 폰트에 없는 글자(화살표, 가운뎃점, 줄임표)는 화면 글자에 쓰면 안 된다
+        var font = AssetDatabase.LoadAssetAtPath<Font>(Root + "/Art/Fonts/Jua-Regular.ttf");
+        var rounded = UISprite("ui_rounded", 24);
+        var dark = new Color(0.25f, 0.17f, 0.12f);
+        var ink = new Color(0.17f, 0.08f, 0.15f, 0.72f);
+
         var canvasGo = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         canvasGo.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
         var scaler = canvasGo.GetComponent<CanvasScaler>();
@@ -376,19 +390,28 @@ public static class PrototypeSceneBuilder
         var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
         es.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
 
-        // 국물 게이지 (왼쪽 위)
-        var gaugeBg = Rect("SoupGauge", c, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -40), new Vector2(460, 44));
-        gaugeBg.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
-        // 게이지 폭은 안쪽 영역의 비율로 준다 (여백을 fill에 주면 0%에서 폭이 음수가 된다)
-        var inner = Rect("Inner", gaugeBg, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-8, -8));
-        var ghost = Rect("Ghost", inner, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        ghost.gameObject.AddComponent<Image>().color = new Color(1f, 0.93f, 0.8f, 0.85f);
-        var fill = Rect("Fill", inner, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        var fillImage = fill.gameObject.AddComponent<Image>();
-        var soupText = Label("Label", gaugeBg, font, "국물 100%", 26, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        Image Panel(RectTransform rt, Color color)
+        {
+            var i = rt.gameObject.AddComponent<Image>();
+            i.sprite = rounded;
+            i.type = Image.Type.Sliced;
+            i.color = color;
+            return i;
+        }
 
-        var popup = Label("SpillPopup", c, font, "", 54, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(700, 80));
-        popup.fontStyle = FontStyle.Bold;
+        // 국물 게이지 (왼쪽 위)
+        var gaugeBg = Rect("SoupGauge", c, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -36), new Vector2(480, 64));
+        Panel(gaugeBg, ink);
+        // 게이지 폭은 안쪽 영역의 비율로 준다 (여백을 fill에 주면 0%에서 폭이 음수가 된다)
+        var inner = Rect("Inner", gaugeBg, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-14, -14));
+        inner.gameObject.AddComponent<RectMask2D>();
+        var ghost = Rect("Ghost", inner, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        Panel(ghost, new Color(1f, 0.93f, 0.8f, 0.85f));
+        var fill = Rect("Fill", inner, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        var fillImage = Panel(fill, Color.white);
+        var soupText = Label("Label", gaugeBg, font, "국물 100%", 32, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+        var popup = Label("SpillPopup", c, font, "", 60, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -190), new Vector2(700, 80));
         var outline = popup.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color(1f, 0.97f, 0.9f);
         outline.effectDistance = new Vector2(3f, -3f);
@@ -408,42 +431,99 @@ public static class PrototypeSceneBuilder
             o.effectColor = new Color(0.2f, 0.08f, 0.16f, 0.75f);
             o.effectDistance = new Vector2(2f, -2f);
         }
-        var timeText = Label("Time", c, font, "0.0초", 40, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-40, -36), new Vector2(320, 60));
-        var speedText = Label("Speed", c, font, "0 km/h", 52, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-40, 36), new Vector2(360, 80));
-        var hintText = Label("Hint", c, font, "", 32, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(900, 60));
-        var controls = Label("Controls", c, font, "W/↑ 가속   S/↓ 브레이크·후진   A D/← → 방향   Shift 살살", 22, TextAnchor.LowerLeft,
-            Vector2.zero, Vector2.zero, new Vector2(40, 36), new Vector2(900, 40));
-
+        var timeText = Label("Time", c, font, "", 64, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-44, -30), new Vector2(320, 80));
+        var speedText = Label("Speed", c, font, "0 km/h", 56, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-44, 32), new Vector2(360, 80));
+        var hintText = Label("Hint", c, font, "", 38, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -128), new Vector2(900, 60));
+        var controls = Label("Controls", c, font, "W 가속   S 브레이크, 후진   A D 방향   Shift 살살   R 다시", 26, TextAnchor.LowerLeft,
+            Vector2.zero, Vector2.zero, new Vector2(40, 32), new Vector2(1000, 40));
         foreach (var t in new[] { soupText, timeText, speedText, hintText, controls }) Readable(t);
 
-        // 결과 화면
+        // 목적지 화살표 (위 가운데)
+        var arrow = Rect("Arrow", c, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -72), new Vector2(84, 84));
+        arrow.pivot = new Vector2(0.5f, 0.5f);
+        var arrowImage = arrow.gameObject.AddComponent<Image>();
+        arrowImage.sprite = UISprite("ui_arrow", 0);
+        arrowImage.color = new Color(0.45f, 1f, 0.62f);
+        arrowImage.raycastTarget = false;
+        var arrowLine = arrow.gameObject.AddComponent<Outline>();
+        arrowLine.effectColor = new Color(0.1f, 0.2f, 0.16f, 0.85f);
+        arrowLine.effectDistance = new Vector2(4f, -4f);
+
+        Button Confirm(Transform card, out Text label, string text)
+        {
+            var rt = Rect("Button", card, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(420, 84));
+            var img = Panel(rt, new Color(1f, 0.5f, 0.16f));
+            var b = rt.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            // Enter는 GameManager가 받는다. 버튼도 Enter에 반응하면 두 번 넘어간다
+            b.navigation = new Navigation { mode = Navigation.Mode.None };
+            label = Label("Text", rt, font, text, 38, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+            return b;
+        }
+
+        // 주문 창 (왼쪽: 오토바이와 가게가 보이게)
+        var order = Rect("OrderPanel", c, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 0), new Vector2(690, 420));
+        Panel(order, new Color(1f, 0.96f, 0.9f));
+        var orderTitle = Label("Title", order, font, "", 56, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -24), new Vector2(0, 80));
+        var orderBody = Label("Body", order, font, "", 36, TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 14), new Vector2(-60, 170));
+        var accept = Confirm(order, out _, "출발! (Enter)");
+
+        // 결과 창
         var panel = Rect("ResultPanel", c, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        panel.gameObject.AddComponent<Image>().color = new Color(0.05f, 0.03f, 0.08f, 0.6f);
-        var card = Rect("Card", panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680, 500));
-        card.gameObject.AddComponent<Image>().color = new Color(1f, 0.96f, 0.9f);
-        var dark = new Color(0.25f, 0.17f, 0.12f);
-        var title = Label("Title", card, font, "배달 완료!", 60, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -70), new Vector2(0, 100));
-        title.color = dark;
-        var body = Label("Body", card, font, "", 34, TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 10), new Vector2(-60, 220));
-        body.color = dark;
-        var btnRt = Rect("Retry", card, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 70), new Vector2(320, 76));
-        var btnImg = btnRt.gameObject.AddComponent<Image>();
-        btnImg.color = new Color(1f, 0.58f, 0.18f);
-        var button = btnRt.gameObject.AddComponent<Button>();
-        button.targetGraphic = btnImg;
-        Label("Text", btnRt, font, "다시 하기 (Enter)", 32, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        panel.gameObject.AddComponent<Image>().color = new Color(0.12f, 0.05f, 0.12f, 0.55f);
+        var card = Rect("Card", panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760, 660));
+        Panel(card, new Color(1f, 0.96f, 0.9f));
+        var title = Label("Title", card, font, "", 68, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -30), new Vector2(0, 90));
+        var body = Label("Body", card, font, "", 36, TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, -60), new Vector2(-60, 230));
+        var stars = new Image[5];
+        for (int i = 0; i < stars.Length; i++)
+        {
+            var rt = Rect("Star", card, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2((i - 2) * 112, -190), new Vector2(108, 108));
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            stars[i] = rt.gameObject.AddComponent<Image>();
+            stars[i].sprite = UISprite("ui_star", 0);
+        }
+        var next = Confirm(card, out var nextLabel, "");
+        foreach (var t in new[] { orderTitle, orderBody, title, body }) { t.color = dark; t.lineSpacing = 1.15f; }
 
         var gm = new GameObject("GameManager").AddComponent<GameManager>();
         gm.bike = bike.GetComponent<BikeController>();
         gm.soup = bike.GetComponent<SoupTank>();
+        gm.soupVisual = bike.GetComponentInChildren<SoupVisual>();
+        gm.chase = chase;
         gm.goal = goal;
+        gm.orders = orders;
         gm.timeText = timeText;
         gm.speedText = speedText;
         gm.hintText = hintText;
+        gm.arrow = arrow;
+        gm.orderPanel = order.gameObject;
+        gm.orderTitle = orderTitle;
+        gm.orderBody = orderBody;
+        gm.acceptButton = accept;
         gm.resultPanel = panel.gameObject;
         gm.resultTitle = title;
         gm.resultBody = body;
-        gm.retryButton = button;
+        gm.stars = stars;
+        gm.nextLabel = nextLabel;
+        gm.nextButton = next;
+        panel.gameObject.SetActive(false);
+    }
+
+    static Sprite UISprite(string name, int border)
+    {
+        string path = $"{Root}/Art/Textures/{name}.png";
+        var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+        if (imp.textureType != TextureImporterType.Sprite)
+        {
+            imp.textureType = TextureImporterType.Sprite;
+            imp.spriteImportMode = SpriteImportMode.Single;
+            imp.spriteBorder = Vector4.one * border;
+            imp.mipmapEnabled = false;
+            imp.textureCompression = TextureImporterCompression.Uncompressed;
+            imp.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Sprite>(path);
     }
 
     // ---- 도우미 ----
@@ -502,7 +582,7 @@ public static class PrototypeSceneBuilder
     /// 도로를 가로지르는 과속방지턱: 8° 경사로 두 개 (꼭대기 약 0.2m). yaw 0 = 남북 도로용.
     /// 둥근 막대는 바퀴가 연석처럼 걸려 속도와 상관없이 크게 튀어서 경사로로 만든다.
     /// </summary>
-    static void Bump(Transform parent, Vector3 pos, float yaw, Material m)
+    internal static void Bump(Transform parent, Vector3 pos, float yaw, Material m)
     {
         const float length = 1.4f, angle = 8f, thickness = 0.1f;
         var bump = new GameObject("Bump").transform;
