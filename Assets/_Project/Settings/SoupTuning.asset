@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f300f8c0d02c2784fa396d1470e62a32, type: 3}
+  m_Name: SoupTuning
+  m_EditorClassIdentifier: Gukmul::Gukmul.SoupTuning
+  startAmount: 100
+  accelThreshold: 6.5
+  accelLoss: 2
+  brakeThreshold: 9
+  brakeLoss: 2
+  turnThreshold: 7
+  turnLoss: 1.5
+  bumpThreshold: 6
+  bumpLoss: 8
+  crashThreshold: 1.5
+  crashLoss: 6
+  soupPoints: 10
+  parTime: 60
+  timePoints: 10
