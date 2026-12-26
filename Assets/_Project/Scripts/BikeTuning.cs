@@ -10,11 +10,15 @@ namespace Gukmul
         [Tooltip("최고 속도 (m/s). 16 m/s ≈ 58 km/h")]
         public float maxSpeed = 16f;
         [Tooltip("정지 상태에서의 가속도 (m/s²). 최고 속도에 가까울수록 줄어든다")]
-        public float acceleration = 8f;
+        public float acceleration = 9.5f;
         [Tooltip("브레이크 감속도 (m/s²)")]
         public float brakeDeceleration = 12f;
         [Tooltip("손을 뗐을 때 속도가 줄어드는 비율 (1/s)")]
         public float coastDrag = 0.5f;
+        [Tooltip("가속·브레이크 입력이 끝까지 차오르는 빠르기 (1/s)")]
+        public float throttleResponse = 5f;
+        [Tooltip("Shift(살살)를 누르고 있을 때 가속·브레이크·조향 세기 배율")]
+        [Range(0.1f, 1f)] public float gentleFactor = 0.55f;
         public float reverseMaxSpeed = 4f;
         public float reverseAcceleration = 4f;
 
@@ -26,6 +30,8 @@ namespace Gukmul
             new Keyframe(0f, 0f), new Keyframe(0.15f, 1f), new Keyframe(1f, 0.5f));
         [Tooltip("조향 입력이 따라오는 속도 (1/s). 낮을수록 부드럽다")]
         public float steerResponse = 5f;
+        [Tooltip("손을 놓거나 반대로 꺾을 때 핸들이 돌아오는 속도 (1/s)")]
+        public float steerReturn = 8f;
         [Tooltip("옆으로 미끄러지는 것을 잡아주는 힘 (1/s)")]
         public float lateralGrip = 10f;
 

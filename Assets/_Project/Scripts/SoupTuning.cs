@@ -2,6 +2,8 @@ using UnityEngine;
 
 namespace Gukmul
 {
+    public enum SpillCause { Accel, Brake, Turn, Bump, Crash }
+
     /// <summary>국물이 쏟아지는 규칙과 점수 계산. 값은 Inspector에서 조정한다 (플레이 중 변경도 즉시 반영).</summary>
     [CreateAssetMenu(menuName = "국물배달/Soup Tuning", fileName = "SoupTuning")]
     public class SoupTuning : ScriptableObject
@@ -11,9 +13,9 @@ namespace Gukmul
         public float startAmount = 100f;
 
         [Header("급가속 (m/s², 지속 손실)")]
-        public float accelThreshold = 6.5f;
+        public float accelThreshold = 6f;
         [Tooltip("임계값을 1 m/s² 넘을 때 초당 줄어드는 양")]
-        public float accelLoss = 2f;
+        public float accelLoss = 4f;
 
         [Header("급정거 (m/s², 지속 손실)")]
         public float brakeThreshold = 9f;
@@ -23,9 +25,9 @@ namespace Gukmul
         public float turnThreshold = 7f;
         public float turnLoss = 1.5f;
 
-        [Header("방지턱·착지 (수직 가속도 m/s², 지속 손실)")]
-        public float bumpThreshold = 6f;
-        public float bumpLoss = 8f;
+        [Header("방지턱·착지 (위로 튕기는 가속도 m/s², 지속 손실)")]
+        public float bumpThreshold = 8f;
+        public float bumpLoss = 30f;
 
         [Header("충돌 (속도 변화 m/s, 1회 손실)")]
         public float crashThreshold = 1.5f;
@@ -37,17 +39,20 @@ namespace Gukmul
         [Tooltip("이 시간보다 빨리 도착하면 남은 초만큼 보너스")]
         public float parTime = 60f;
         [Tooltip("기준 시간보다 1초 빠를 때마다 받는 점수")]
-        public float timePoints = 10f;
+        public float timePoints = 20f;
 
-        /// <summary>가속도로 인해 이번 프레임에 줄어드는 양. longAccel: +가속 / -감속, vertAccel: 중력을 뺀 위아래 가속도.</summary>
-        public float ContinuousLoss(float longAccel, float latAccel, float vertAccel, float dt)
+        /// <summary>그 원인으로 1초에 줄어드는 양. 임계값을 넘은 만큼만 센다. 급가속은 +, 급정거는 - 가속도.</summary>
+        public float LossRate(SpillCause cause, float accel)
         {
-            float rate = longAccel >= 0f
-                ? Over(longAccel, accelThreshold) * accelLoss
-                : Over(-longAccel, brakeThreshold) * brakeLoss;
-            rate += Over(Mathf.Abs(latAccel), turnThreshold) * turnLoss;
-            rate += Over(Mathf.Abs(vertAccel), bumpThreshold) * bumpLoss;
-            return rate * dt;
+            switch (cause)
+            {
+                case SpillCause.Accel: return Over(accel, accelThreshold) * accelLoss;
+                case SpillCause.Brake: return Over(-accel, brakeThreshold) * brakeLoss;
+                case SpillCause.Turn: return Over(Mathf.Abs(accel), turnThreshold) * turnLoss;
+                // 위로 튕기는 충격만 센다. 아래쪽은 자유낙하(-9.8)에서 멈춰 속도와 상관없이 같은 값이 나온다
+                case SpillCause.Bump: return Over(accel, bumpThreshold) * bumpLoss;
+                default: return 0f;   // 충돌은 순간 손실이라 CrashLoss로 따로 센다
+            }
         }
 
         public float CrashLoss(float deltaV) => Over(deltaV, crashThreshold) * crashLoss;

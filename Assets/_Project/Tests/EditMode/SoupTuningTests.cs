@@ -12,21 +12,24 @@ public class SoupTuningTests
     [Test]
     public void GentleDriving_SpillsNothing()
     {
-        Assert.AreEqual(0f, t.ContinuousLoss(t.accelThreshold, 0f, 0f, 1f));
-        Assert.AreEqual(0f, t.ContinuousLoss(-t.brakeThreshold, -t.turnThreshold, -t.bumpThreshold, 1f));
+        Assert.AreEqual(0f, t.LossRate(SpillCause.Accel, t.accelThreshold));
+        Assert.AreEqual(0f, t.LossRate(SpillCause.Brake, -t.brakeThreshold));
+        Assert.AreEqual(0f, t.LossRate(SpillCause.Turn, -t.turnThreshold));
+        Assert.AreEqual(0f, t.LossRate(SpillCause.Bump, t.bumpThreshold));
         Assert.AreEqual(0f, t.CrashLoss(t.crashThreshold));
     }
 
     [Test]
     public void RoughDriving_SpillsInProportionToExcess()
     {
-        Assert.AreEqual(2f * t.accelLoss * 0.5f, t.ContinuousLoss(t.accelThreshold + 2f, 0f, 0f, 0.5f), 1e-4f);
-        Assert.AreEqual(3f * t.brakeLoss, t.ContinuousLoss(-(t.brakeThreshold + 3f), 0f, 0f, 1f), 1e-4f);
-        // 급커브·방지턱은 방향과 상관없이 세고, 동시에 일어나면 더해진다
-        float turn = 1f * t.turnLoss;
-        Assert.AreEqual(turn, t.ContinuousLoss(0f, -(t.turnThreshold + 1f), 0f, 1f), 1e-4f);
-        Assert.AreEqual(2f * t.bumpLoss, t.ContinuousLoss(0f, 0f, -(t.bumpThreshold + 2f), 1f), 1e-4f);
-        Assert.AreEqual(t.accelLoss + turn, t.ContinuousLoss(t.accelThreshold + 1f, t.turnThreshold + 1f, 0f, 1f), 1e-4f);
+        Assert.AreEqual(2f * t.accelLoss, t.LossRate(SpillCause.Accel, t.accelThreshold + 2f), 1e-4f);
+        Assert.AreEqual(3f * t.brakeLoss, t.LossRate(SpillCause.Brake, -(t.brakeThreshold + 3f)), 1e-4f);
+        // 가속과 제동은 방향을 구분하고, 커브는 양쪽 다, 방지턱은 위로 튕길 때만 센다
+        Assert.AreEqual(0f, t.LossRate(SpillCause.Accel, -50f));
+        Assert.AreEqual(0f, t.LossRate(SpillCause.Brake, 50f));
+        Assert.AreEqual(t.turnLoss, t.LossRate(SpillCause.Turn, -(t.turnThreshold + 1f)), 1e-4f);
+        Assert.AreEqual(2f * t.bumpLoss, t.LossRate(SpillCause.Bump, t.bumpThreshold + 2f), 1e-4f);
+        Assert.AreEqual(0f, t.LossRate(SpillCause.Bump, -9.81f), "자유낙하는 쏟아지지 않는다");
         Assert.AreEqual(4f * t.crashLoss, t.CrashLoss(t.crashThreshold + 4f), 1e-4f);
     }
 

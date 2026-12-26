@@ -13,9 +13,11 @@ MonoBehaviour:
   m_Name: BikeTuning
   m_EditorClassIdentifier: Gukmul::Gukmul.BikeTuning
   maxSpeed: 16
-  acceleration: 8
+  acceleration: 9.5
   brakeDeceleration: 12
   coastDrag: 0.5
+  throttleResponse: 5
+  gentleFactor: 0.55
   reverseMaxSpeed: 4
   reverseAcceleration: 4
   turnRate: 100
@@ -53,6 +55,9 @@ MonoBehaviour:
     m_PostInfinity: 2
     m_RotationOrder: 4
   steerResponse: 5
+  steerReturn: 8
   lateralGrip: 10
+  suspensionFrequency: 3
+  suspensionDamping: 0.6
   maxLean: 25
   leanResponse: 6

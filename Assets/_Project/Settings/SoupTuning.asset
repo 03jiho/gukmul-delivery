@@ -13,16 +13,16 @@ MonoBehaviour:
   m_Name: SoupTuning
   m_EditorClassIdentifier: Gukmul::Gukmul.SoupTuning
   startAmount: 100
-  accelThreshold: 6.5
-  accelLoss: 2
+  accelThreshold: 6
+  accelLoss: 4
   brakeThreshold: 9
   brakeLoss: 2
   turnThreshold: 7
   turnLoss: 1.5
-  bumpThreshold: 6
-  bumpLoss: 8
+  bumpThreshold: 8
+  bumpLoss: 30
   crashThreshold: 1.5
   crashLoss: 6
   soupPoints: 10
   parTime: 60
-  timePoints: 10
+  timePoints: 20

@@ -21,6 +21,8 @@ namespace Gukmul
         [System.NonSerialized] public float throttle;
         /// <summary>-1(왼쪽) ~ 1(오른쪽)</summary>
         [System.NonSerialized] public float steer;
+        /// <summary>살살 몰기 (Shift). 패드는 트리거와 스틱으로 세기를 직접 조절한다.</summary>
+        [System.NonSerialized] public bool gentle;
 
         public float ForwardSpeed { get; private set; }
         /// <summary>이번 물리 프레임에 오토바이가 낸 앞뒤 가속도 (m/s², 감속은 음수)</summary>
@@ -35,6 +37,7 @@ namespace Gukmul
         const float Droop = 0.25f;        // 바퀴가 쉴 때보다 더 내려가도 땅에 닿은 것으로 치는 거리
 
         Rigidbody rb;
+        float throttleSmoothed;
         float steerSmoothed;
         float lean;
 
@@ -53,6 +56,7 @@ namespace Gukmul
         void ReadDevices()
         {
             float t = 0f, s = 0f;
+            gentle = false;
             var k = Keyboard.current;
             if (k != null)
             {
@@ -60,6 +64,7 @@ namespace Gukmul
                 if (k.sKey.isPressed || k.downArrowKey.isPressed) t -= 1f;
                 if (k.dKey.isPressed || k.rightArrowKey.isPressed) s += 1f;
                 if (k.aKey.isPressed || k.leftArrowKey.isPressed) s -= 1f;
+                gentle = k.shiftKey.isPressed;
             }
             var g = Gamepad.current;
             if (g != null)
@@ -74,7 +79,16 @@ namespace Gukmul
         void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
-            steerSmoothed = Mathf.MoveTowards(steerSmoothed, steer, tuning.steerResponse * dt);
+            float strength = gentle ? tuning.gentleFactor : 1f;
+            float steerTarget = steer * strength;
+            bool returning = steerSmoothed * steerTarget < 0f || Mathf.Abs(steerTarget) < Mathf.Abs(steerSmoothed);
+            steerSmoothed = Mathf.MoveTowards(steerSmoothed, steerTarget,
+                (returning ? tuning.steerReturn : tuning.steerResponse) * dt);
+            // 손을 떼면 바로 0: 떼었는데 계속 가속·제동되면 답답하다
+            float throttleTarget = throttle * strength;
+            throttleSmoothed = throttleTarget == 0f || throttleTarget * throttleSmoothed < 0f
+                ? 0f
+                : Mathf.MoveTowards(throttleSmoothed, throttleTarget, tuning.throttleResponse * dt);
 
             Grounded = Suspension();
 
@@ -123,14 +137,14 @@ namespace Gukmul
 
         float LongitudinalAccel(float speed)
         {
-            if (throttle > 0.01f)
+            if (throttleSmoothed > 0.01f)
                 return speed < -0.5f
-                    ? tuning.brakeDeceleration * throttle                      // 후진 중 앞으로 = 브레이크
-                    : tuning.acceleration * throttle * Mathf.Clamp01(1f - speed / tuning.maxSpeed);
-            if (throttle < -0.01f)
+                    ? tuning.brakeDeceleration * throttleSmoothed                      // 후진 중 앞으로 = 브레이크
+                    : tuning.acceleration * throttleSmoothed * Mathf.Clamp01(1f - speed / tuning.maxSpeed);
+            if (throttleSmoothed < -0.01f)
                 return speed > 0.5f
-                    ? tuning.brakeDeceleration * throttle                      // 전진 중 뒤로 = 브레이크
-                    : tuning.reverseAcceleration * throttle * Mathf.Clamp01(1f + speed / tuning.reverseMaxSpeed);
+                    ? tuning.brakeDeceleration * throttleSmoothed                      // 전진 중 뒤로 = 브레이크
+                    : tuning.reverseAcceleration * throttleSmoothed * Mathf.Clamp01(1f + speed / tuning.reverseMaxSpeed);
             return -speed * tuning.coastDrag;
         }
     }

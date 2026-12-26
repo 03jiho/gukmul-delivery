@@ -78,20 +78,40 @@ namespace Gukmul
             hintText.text = "";
 
             resultPanel.SetActive(true);
+            string worst = WorstCause();
             if (delivered)
             {
                 resultTitle.text = "배달 완료!";
                 resultBody.text =
                     $"남은 국물   {soup.Ratio * 100f:0}%\n" +
-                    $"걸린 시간   {Elapsed:0.0}초\n\n" +
+                    $"걸린 시간   {Elapsed:0.0}초\n" +
+                    $"{worst}\n" +
                     $"점수   {soup.tuning.Score(soup.Amount, Elapsed)}";
             }
             else
             {
                 resultTitle.text = "배달 실패…";
-                resultBody.text = "국물이 다 쏟아졌어요.\n살살 몰아 보세요!";
+                resultBody.text = $"국물이 다 쏟아졌어요.\n{worst}\n\nShift를 누르면 살살 몰 수 있어요.";
             }
         }
+
+        string WorstCause()
+        {
+            var worst = SpillCause.Accel;
+            foreach (SpillCause c in System.Enum.GetValues(typeof(SpillCause)))
+                if (soup.LostBy(c) > soup.LostBy(worst)) worst = c;
+            float percent = soup.LostBy(worst) / soup.tuning.startAmount * 100f;
+            return percent < 1f ? "거의 안 쏟았어요!" : $"가장 많이 쏟은 이유   {CauseName(worst)} -{percent:0}%";
+        }
+
+        public static string CauseName(SpillCause cause) => cause switch
+        {
+            SpillCause.Accel => "급가속",
+            SpillCause.Brake => "급정거",
+            SpillCause.Turn => "급커브",
+            SpillCause.Bump => "방지턱",
+            _ => "충돌",
+        };
 
         public void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }

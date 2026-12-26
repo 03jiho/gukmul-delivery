@@ -59,10 +59,13 @@ public static class PrototypeSceneBuilder
         Visual(Box("Road A (직선, 방지턱)", course, new Vector3(0, 0.01f, 40), new Vector3(8, 0.02f, 88), road));
         Visual(Box("Road B (커브 구간)", course, new Vector3(30, 0.01f, 80), new Vector3(68, 0.02f, 8), road));
         Visual(Box("Road C (지그재그)", course, new Vector3(60, 0.01f, 40), new Vector3(8, 0.02f, 88), road));
-        Box("Block (가운데 건물)", course, new Vector3(30, 2, 36), new Vector3(40, 4, 64), wall);
-        Box("Curb A", course, new Vector3(-5, 0.4f, 40), new Vector3(0.6f, 0.8f, 88), wall);
-        Box("Curb C", course, new Vector3(65, 0.4f, 40), new Vector3(0.6f, 0.8f, 88), wall);
+        Box("Block (가운데 건물)", course, new Vector3(30, 2, 31.75f), new Vector3(40, 4, 72.5f), wall);
+        Box("Curb A", course, new Vector3(-5, 0.4f, 40.25f), new Vector3(0.6f, 0.8f, 90.1f), wall);
+        Box("Curb C", course, new Vector3(65, 0.4f, 40.25f), new Vector3(0.6f, 0.8f, 90.1f), wall);
         Box("Curb B", course, new Vector3(30, 0.4f, 85), new Vector3(70, 0.8f, 0.6f), wall);
+
+        // 남쪽을 막지 않으면 출발점에서 목적지로 곧장 가는 지름길이 생긴다
+        Box("Curb S", course, new Vector3(30, 0.4f, -4.5f), new Vector3(70, 0.8f, 0.6f), wall);
 
         Bump(course, new Vector3(0, 0, 25), 0f, bumpMat);
         Bump(course, new Vector3(0, 0, 45), 0f, bumpMat);
@@ -208,7 +211,7 @@ public static class PrototypeSceneBuilder
         var timeText = Label("Time", c, font, "0.0초", 40, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-40, -36), new Vector2(320, 60));
         var speedText = Label("Speed", c, font, "0 km/h", 52, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-40, 36), new Vector2(360, 80));
         var hintText = Label("Hint", c, font, "", 32, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(900, 60));
-        Label("Controls", c, font, "W/↑ 가속   S/↓ 브레이크·후진   A D/← → 방향", 22, TextAnchor.LowerLeft,
+        Label("Controls", c, font, "W/↑ 가속   S/↓ 브레이크·후진   A D/← → 방향   Shift 살살", 22, TextAnchor.LowerLeft,
             Vector2.zero, Vector2.zero, new Vector2(40, 36), new Vector2(900, 40));
 
         // 결과 화면
