@@ -1,6 +1,6 @@
 {
     "name": "Gukmul.Editor",
     "rootNamespace": "Gukmul.Editor",
-    "references": ["Gukmul", "UnityEngine.UI", "Unity.InputSystem", "Unity.Cinemachine"],
+    "references": ["Gukmul", "UnityEngine.UI", "Unity.InputSystem", "Unity.Cinemachine", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
     "includePlatforms": ["Editor"]
 }
