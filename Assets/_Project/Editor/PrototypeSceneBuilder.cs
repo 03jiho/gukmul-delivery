@@ -2,6 +2,7 @@ using System.IO;
 using Gukmul;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
@@ -82,13 +83,11 @@ public static class PrototypeSceneBuilder
         var cam = camGo.AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0.62f, 0.78f, 0.92f);
-        cam.fieldOfView = 60f;
         cam.farClipPlane = 400f;
         camGo.AddComponent<AudioListener>();
-        var follow = camGo.AddComponent<FollowCamera>();
-        follow.target = bike.transform;
-        camGo.transform.position = bike.transform.position + follow.offset;
-        camGo.transform.LookAt(bike.transform.position + Vector3.up * follow.lookHeight);
+        camGo.AddComponent<CinemachineBrain>().UpdateMethod = CinemachineBrain.UpdateMethods.LateUpdate;
+        var chase = BuildChaseCamera(bike);
+        camGo.transform.SetPositionAndRotation(chase.position, chase.rotation);
 
         BuildUI(bike, goal);
 
@@ -97,12 +96,41 @@ public static class PrototypeSceneBuilder
         AssetDatabase.SaveAssets();
         Debug.Log("[PrototypeSceneBuilder] 저장: " + ScenePath);
 
-        if (Application.isBatchMode)
-        {
-            Capture(cam, "Logs/proto_chase.png");
-            camGo.transform.SetPositionAndRotation(new Vector3(30, 120, -30), Quaternion.Euler(62, 0, 0));
-            Capture(cam, "Logs/proto_overview.png");
-        }
+    }
+
+    static Transform BuildChaseCamera(GameObject bike)
+    {
+        var look = new GameObject("CameraLookPoint").transform;
+        look.SetParent(bike.transform, false);
+        look.localPosition = new Vector3(0f, 1.2f, 1.5f);
+
+        var go = new GameObject("Chase Camera");
+        var vcam = go.AddComponent<CinemachineCamera>();
+        vcam.Follow = bike.transform;
+        vcam.LookAt = look;
+        vcam.Lens.FarClipPlane = 400f;
+        var follow = go.AddComponent<CinemachineFollow>();
+        follow.TrackerSettings.BindingMode = Unity.Cinemachine.TargetTracking.BindingMode.LockToTargetWithWorldUp;
+        follow.TrackerSettings.PositionDamping = new Vector3(0.2f, 0.4f, 0.15f);
+        follow.TrackerSettings.RotationDamping = new Vector3(0f, 0.9f, 0f);
+        go.AddComponent<CinemachineRotationComposer>().Damping = new Vector2(0.3f, 0.4f);
+        var source = go.AddComponent<CinemachineImpulseSource>();
+        source.ImpulseDefinition.ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform;
+        source.ImpulseDefinition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Rumble;
+        source.ImpulseDefinition.ImpulseDuration = 0.35f;
+        var listener = go.AddComponent<CinemachineImpulseListener>();
+        listener.ChannelMask = 1;
+        listener.Gain = 1f;
+        listener.UseCameraSpace = true;
+
+        var chase = go.AddComponent<ChaseCamera>();
+        chase.bike = bike.GetComponent<BikeController>();
+        chase.soup = bike.GetComponent<SoupTank>();
+        chase.lookPoint = look;
+        follow.FollowOffset = chase.slowOffset;
+        go.transform.position = bike.transform.position + chase.slowOffset;
+        go.transform.LookAt(look);
+        return go.transform;
     }
 
     static void BuildLighting()
@@ -158,18 +186,179 @@ public static class PrototypeSceneBuilder
             Mat("Helmet", new Color(1f, 0.85f, 0.25f)));
         Part(PrimitiveType.Cube, "DeliveryBox", visual, new Vector3(0, 1.05f, -0.68f), new Vector3(0.6f, 0.42f, 0.5f),
             Mat("DeliveryBox", new Color(1f, 0.58f, 0.18f)));
-        Part(PrimitiveType.Cylinder, "Bowl", visual, new Vector3(0, 1.31f, -0.68f), new Vector3(0.36f, 0.05f, 0.36f),
-            Mat("Bowl", new Color(0.97f, 0.95f, 0.9f)));
-        Part(PrimitiveType.Cylinder, "SoupSurface", visual, new Vector3(0, 1.365f, -0.68f), new Vector3(0.3f, 0.005f, 0.3f),
-            Mat("Soup", new Color(0.95f, 0.5f, 0.15f)));
-
-        SetLayer(bike.transform, IgnoreRaycastLayer);
 
         var controller = bike.AddComponent<BikeController>();
         controller.tuning = bikeTuning;
         controller.visual = visual;
-        bike.AddComponent<SoupTank>().tuning = soupTuning;
+        var tank = bike.AddComponent<SoupTank>();
+        tank.tuning = soupTuning;
+        BuildPot(visual, controller, tank);
+        SetLayer(bike.transform, IgnoreRaycastLayer);
         return bike;
+    }
+
+    /// <summary>배달통 위 냄비. 뒤에서 달리면서도 국물이 보이도록 일부러 크게 만든다.</summary>
+    static void BuildPot(Transform visual, BikeController bike, SoupTank tank)
+    {
+        var potMat = Mat("Bowl", new Color(0.97f, 0.95f, 0.9f));
+        var pot = new GameObject("Pot", typeof(MeshFilter), typeof(MeshRenderer)).transform;
+        pot.SetParent(visual, false);
+        pot.localPosition = new Vector3(0, 1.26f, -0.72f);
+        pot.GetComponent<MeshFilter>().sharedMesh = PotMesh();
+        pot.GetComponent<Renderer>().sharedMaterial = potMat;
+        foreach (float x in new[] { -0.38f, 0.38f })
+            Part(PrimitiveType.Cube, "PotHandle", pot, new Vector3(x, 0.2f, 0), new Vector3(0.1f, 0.05f, 0.18f), potMat);
+
+        var soupMat = Mat("Soup", new Color(0.93f, 0.42f, 0.12f));
+        soupMat.SetFloat("_Smoothness", 0.6f);
+        var surface = new GameObject("SoupSurface", typeof(MeshFilter), typeof(MeshRenderer));
+        surface.transform.SetParent(pot, false);
+        surface.GetComponent<Renderer>().sharedMaterial = soupMat;
+        var v = surface.AddComponent<SoupVisual>();
+        v.bike = bike;
+        v.soup = tank;
+
+        var onion = Mat("GreenOnion", new Color(0.45f, 0.75f, 0.3f));
+        var egg = Mat("Egg", new Color(1f, 0.96f, 0.86f));
+        var yolk = Mat("Yolk", new Color(1f, 0.74f, 0.2f));
+        var floaters = new System.Collections.Generic.List<Transform>();
+        foreach (var p in new[] { new Vector2(-0.16f, 0.1f), new Vector2(-0.05f, 0.19f), new Vector2(-0.15f, -0.1f), new Vector2(0.17f, 0.14f), new Vector2(-0.02f, -0.2f) })
+            floaters.Add(Part(PrimitiveType.Cylinder, "Onion", surface.transform, new Vector3(p.x, 0, p.y), new Vector3(0.06f, 0.008f, 0.06f), onion));
+        var eggWhite = Part(PrimitiveType.Cylinder, "Egg", surface.transform, new Vector3(0.08f, 0, -0.04f), new Vector3(0.17f, 0.008f, 0.17f), egg);
+        Part(PrimitiveType.Sphere, "Yolk", eggWhite, new Vector3(0, 0.6f, 0), new Vector3(0.55f, 4f, 0.55f), yolk);
+        floaters.Add(eggWhite);
+        v.floaters = floaters.ToArray();
+        v.splash = Splash(surface.transform, soupMat);
+        v.steam = Steam(pot);
+    }
+
+    static ParticleSystem Splash(Transform parent, Material m)
+    {
+        var ps = NewParticles("Splash", parent, m);
+        var main = ps.main;
+        main.loop = false;
+        main.playOnAwake = false;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1f);
+        main.gravityModifier = 1.1f;
+        main.maxParticles = 400;
+        var emission = ps.emission;
+        emission.enabled = false;   // SoupVisual이 쏟은 양만큼 직접 뿌린다
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0.2f));
+        var r = ps.GetComponent<ParticleSystemRenderer>();
+        r.renderMode = ParticleSystemRenderMode.Mesh;
+        var temp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        r.mesh = temp.GetComponent<MeshFilter>().sharedMesh;
+        Object.DestroyImmediate(temp);
+        return ps;
+    }
+
+    static ParticleSystem Steam(Transform pot)
+    {
+        var ps = NewParticles("Steam", pot, SteamMaterial());
+        ps.transform.localPosition = new Vector3(0, 0.25f, 0);
+        var main = ps.main;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 0.8f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.32f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+        main.maxParticles = 60;
+        var shape = ps.shape;
+        shape.enabled = true;
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 8f;
+        shape.radius = 0.18f;
+        shape.rotation = new Vector3(-90f, 0f, 0f);
+        // 달릴 때 뒤로 너무 흩어지지 않게 오토바이 속도를 일부 물려받는다
+        var inherit = ps.inheritVelocity;
+        inherit.enabled = true;
+        inherit.mode = ParticleSystemInheritVelocityMode.Initial;
+        inherit.curve = 0.95f;
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 1.8f));
+        var color = ps.colorOverLifetime;
+        color.enabled = true;
+        var g = new Gradient();
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.45f, 0.25f), new GradientAlphaKey(0f, 1f) });
+        color.color = g;
+        return ps;
+    }
+
+    static ParticleSystem NewParticles(string name, Transform parent, Material m)
+    {
+        var ps = new GameObject(name).AddComponent<ParticleSystem>();
+        ps.transform.SetParent(parent, false);
+        var main = ps.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        var shape = ps.shape;
+        shape.enabled = false;
+        var r = ps.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = m;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        return ps;
+    }
+
+    static Material SteamMaterial()
+    {
+        const string texPath = Root + "/Art/Materials/SoftCircle.png", matPath = Root + "/Art/Materials/Proto_Steam.mat";
+        if (!File.Exists(texPath))
+        {
+            const int n = 64;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = new Vector2(x - n / 2f + 0.5f, y - n / 2f + 0.5f).magnitude / (n / 2f);
+                tex.SetPixel(x, y, new Color(1, 1, 1, Mathf.SmoothStep(1f, 0f, d)));
+            }
+            File.WriteAllBytes(texPath, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(texPath);
+        }
+        var m = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (m != null) return m;
+        m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
+        m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(texPath));
+        m.SetFloat("_Surface", 1f);   // 투명
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f);
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        AssetDatabase.CreateAsset(m, matPath);
+        return m;
+    }
+
+    /// <summary>속이 빈 냄비: 옆모습 선을 한 바퀴 돌려 만든다. 면마다 꼭짓점을 따로 둬서 각진 로우폴리로 보인다.</summary>
+    static Mesh PotMesh()
+    {
+        const string path = Root + "/Art/Materials/Pot.asset";
+        var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (mesh != null) return mesh;
+        const int seg = 16;
+        var line = new[] { new Vector2(0, 0), new Vector2(0.28f, 0), new Vector2(0.34f, 0.08f), new Vector2(0.34f, 0.27f),
+            new Vector2(0.3f, 0.27f), new Vector2(0.3f, 0.02f), new Vector2(0, 0.02f) };
+        var v = new System.Collections.Generic.List<Vector3>();
+        var t = new System.Collections.Generic.List<int>();
+        for (int s = 0; s < seg; s++)
+        for (int i = 0; i < line.Length - 1; i++)
+        {
+            Vector3 At(int step, Vector2 p) => Quaternion.Euler(0, 360f / seg * step, 0) * new Vector3(0, p.y, p.x);
+            int b = v.Count;
+            v.Add(At(s, line[i])); v.Add(At(s + 1, line[i])); v.Add(At(s + 1, line[i + 1])); v.Add(At(s, line[i + 1]));
+            t.AddRange(new[] { b, b + 1, b + 2, b, b + 2, b + 3 });
+        }
+        mesh = new Mesh { name = "Pot" };
+        mesh.SetVertices(v);
+        mesh.SetTriangles(t, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        AssetDatabase.CreateAsset(mesh, path);
+        return mesh;
     }
 
     static Transform BuildGoal(Vector3 pos)
@@ -202,11 +391,27 @@ public static class PrototypeSceneBuilder
         // 국물 게이지 (왼쪽 위)
         var gaugeBg = Rect("SoupGauge", c, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -40), new Vector2(460, 44));
         gaugeBg.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
-        var fill = Rect("Fill", gaugeBg, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-        fill.offsetMin = new Vector2(4, 4);
-        fill.offsetMax = new Vector2(-4, -4);
+        // 게이지 폭은 안쪽 영역의 비율로 준다 (여백을 fill에 주면 0%에서 폭이 음수가 된다)
+        var inner = Rect("Inner", gaugeBg, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-8, -8));
+        var ghost = Rect("Ghost", inner, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        ghost.gameObject.AddComponent<Image>().color = new Color(1f, 0.93f, 0.8f, 0.85f);
+        var fill = Rect("Fill", inner, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
         var fillImage = fill.gameObject.AddComponent<Image>();
         var soupText = Label("Label", gaugeBg, font, "국물 100%", 26, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+        var popup = Label("SpillPopup", c, font, "", 54, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(700, 80));
+        popup.fontStyle = FontStyle.Bold;
+        var outline = popup.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color(1f, 0.97f, 0.9f);
+        outline.effectDistance = new Vector2(3f, -3f);
+        var hud = canvasGo.AddComponent<SoupHud>();
+        hud.soup = bike.GetComponent<SoupTank>();
+        hud.gauge = gaugeBg;
+        hud.fill = fill;
+        hud.ghost = ghost;
+        hud.fillImage = fillImage;
+        hud.label = soupText;
+        hud.popup = popup;
 
         var timeText = Label("Time", c, font, "0.0초", 40, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-40, -36), new Vector2(320, 60));
         var speedText = Label("Speed", c, font, "0 km/h", 52, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-40, 36), new Vector2(360, 80));
@@ -235,9 +440,6 @@ public static class PrototypeSceneBuilder
         gm.bike = bike.GetComponent<BikeController>();
         gm.soup = bike.GetComponent<SoupTank>();
         gm.goal = goal;
-        gm.soupFill = fill;
-        gm.soupFillImage = fillImage;
-        gm.soupText = soupText;
         gm.timeText = timeText;
         gm.speedText = speedText;
         gm.hintText = hintText;
@@ -362,21 +564,5 @@ public static class PrototypeSceneBuilder
         t.raycastTarget = false;
         t.horizontalOverflow = HorizontalWrapMode.Overflow;
         return t;
-    }
-
-    static void Capture(Camera cam, string path)
-    {
-        var rt = new RenderTexture(1280, 720, 24);
-        cam.targetTexture = rt;
-        cam.Render();   // 배치 모드 첫 프레임은 머티리얼 상수가 안 올라가 한 색으로 나와서 한 번 버린다
-        cam.Render();
-        RenderTexture.active = rt;
-        var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
-        tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
-        RenderTexture.active = null;
-        cam.targetTexture = null;
-        File.WriteAllBytes(path, tex.EncodeToPNG());
-        Object.DestroyImmediate(rt);
-        Object.DestroyImmediate(tex);
     }
 }
