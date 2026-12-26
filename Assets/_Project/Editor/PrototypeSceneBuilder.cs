@@ -10,17 +10,17 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 
 /// <summary>
-/// 1단계 테스트 씬(기본 도형)을 코드로 만든다. 메뉴: 국물배달 > 1단계 테스트 씬 다시 만들기.
+/// 손맛 시험용 씬(기본 도형)을 코드로 만든다. 오토바이·카메라·HUD·코스는 TownSceneBuilder도 같이 쓴다.
+/// 메뉴: 국물배달 > 1단계 테스트 씬 다시 만들기.
 /// 배치 모드: -executeMethod PrototypeSceneBuilder.Build
 /// </summary>
-// ponytail: 1~2단계용 생성기. 3단계부터 씬을 손으로 다듬으므로 그때는 쓰지 않는다 (다시 돌리면 덮어씀).
 public static class PrototypeSceneBuilder
 {
-    const string Root = "Assets/_Project";
-    const string ScenePath = Root + "/Scenes/Prototype.unity";
+    internal const string Root = "Assets/_Project";
+    internal const string ScenePath = Root + "/Scenes/Prototype.unity";
     const int IgnoreRaycastLayer = 2;
 
-    [MenuItem("국물배달/1단계 테스트 씬 다시 만들기")]
+    [MenuItem("국물배달/시험용 씬(Prototype) 다시 만들기")]
     static void BuildFromMenu()
     {
         if (EditorUtility.DisplayDialog("테스트 씬 다시 만들기",
@@ -30,15 +30,39 @@ public static class PrototypeSceneBuilder
 
     public static void Build()
     {
-        Directory.CreateDirectory(Root + "/Scenes");
-        Directory.CreateDirectory(Root + "/Settings");
-        Directory.CreateDirectory(Root + "/Art/Materials");
-        var bikeTuning = LoadOrCreate<BikeTuning>(Root + "/Settings/BikeTuning.asset");
-        var soupTuning = LoadOrCreate<SoupTuning>(Root + "/Settings/SoupTuning.asset");
-
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         BuildLighting();
+        BuildCourse();
+        BuildGameplay();
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[PrototypeSceneBuilder] 저장: " + ScenePath);
+    }
 
+    /// <summary>목적지, 오토바이, 카메라, HUD. 두 씬에 똑같이 들어간다.</summary>
+    internal static (Transform goal, GameObject bike, Camera cam) BuildGameplay()
+    {
+        var goal = BuildGoal(new Vector3(60, 0, 6));
+        var bike = BuildBike(new Vector3(0, 0, 2), LoadOrCreate<BikeTuning>(Root + "/Settings/BikeTuning.asset"),
+            LoadOrCreate<SoupTuning>(Root + "/Settings/SoupTuning.asset"));
+
+        var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+        var cam = camGo.AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.62f, 0.78f, 0.92f);
+        cam.farClipPlane = 400f;
+        camGo.AddComponent<AudioListener>();
+        camGo.AddComponent<CinemachineBrain>().UpdateMethod = CinemachineBrain.UpdateMethods.LateUpdate;
+        var chase = BuildChaseCamera(bike);
+        camGo.transform.SetPositionAndRotation(chase.position, chase.rotation);
+
+        BuildUI(bike, goal);
+        return (goal, bike, cam);
+    }
+
+    /// <summary>주행 코스 (바닥, 도로, 방지턱, 연석, 장애물). 두 씬이 같은 코스를 써야 튜닝과 점수 균형이 맞는다.</summary>
+    internal static Transform BuildCourse()
+    {
         var grass = Mat("Grass", new Color(0.47f, 0.66f, 0.4f));
         var road = Mat("Road", new Color(0.3f, 0.3f, 0.34f));
         var bumpMat = Mat("Bump", new Color(1f, 0.8f, 0.15f));
@@ -75,30 +99,10 @@ public static class PrototypeSceneBuilder
         Box("Crate 1", course, new Vector3(58.2f, 0.6f, 45), Vector3.one * 1.2f, crate);
         Box("Crate 2", course, new Vector3(61.8f, 0.6f, 33), Vector3.one * 1.2f, crate);
         Box("Crate 3", course, new Vector3(58.2f, 0.6f, 21), Vector3.one * 1.2f, crate);
-
-        var goal = BuildGoal(new Vector3(60, 0, 6));
-        var bike = BuildBike(new Vector3(0, 0, 2), bikeTuning, soupTuning);
-
-        var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
-        var cam = camGo.AddComponent<Camera>();
-        cam.clearFlags = CameraClearFlags.SolidColor;
-        cam.backgroundColor = new Color(0.62f, 0.78f, 0.92f);
-        cam.farClipPlane = 400f;
-        camGo.AddComponent<AudioListener>();
-        camGo.AddComponent<CinemachineBrain>().UpdateMethod = CinemachineBrain.UpdateMethods.LateUpdate;
-        var chase = BuildChaseCamera(bike);
-        camGo.transform.SetPositionAndRotation(chase.position, chase.rotation);
-
-        BuildUI(bike, goal);
-
-        EditorSceneManager.SaveScene(scene, ScenePath);
-        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
-        AssetDatabase.SaveAssets();
-        Debug.Log("[PrototypeSceneBuilder] 저장: " + ScenePath);
-
+        return course;
     }
 
-    static Transform BuildChaseCamera(GameObject bike)
+    internal static Transform BuildChaseCamera(GameObject bike)
     {
         var look = new GameObject("CameraLookPoint").transform;
         look.SetParent(bike.transform, false);
@@ -149,7 +153,7 @@ public static class PrototypeSceneBuilder
         RenderSettings.ambientGroundColor = new Color(0.35f, 0.33f, 0.3f);
     }
 
-    static GameObject BuildBike(Vector3 pos, BikeTuning bikeTuning, SoupTuning soupTuning)
+    internal static GameObject BuildBike(Vector3 pos, BikeTuning bikeTuning, SoupTuning soupTuning)
     {
         var bike = new GameObject("Bike");
         bike.transform.position = pos;
@@ -169,23 +173,7 @@ public static class PrototypeSceneBuilder
 
         var visual = new GameObject("Visual").transform;
         visual.SetParent(bike.transform, false);
-        var red = Mat("BikeRed", new Color(0.92f, 0.27f, 0.22f));
-        var tire = Mat("Tire", new Color(0.13f, 0.13f, 0.15f));
-        Part(PrimitiveType.Cube, "Body", visual, new Vector3(0, 0.62f, 0.05f), new Vector3(0.34f, 0.32f, 1.3f), red);
-        Part(PrimitiveType.Cube, "Seat", visual, new Vector3(0, 0.84f, -0.15f), new Vector3(0.32f, 0.1f, 0.6f), tire);
-        Part(PrimitiveType.Cube, "Handle", visual, new Vector3(0, 1.05f, 0.6f), new Vector3(0.7f, 0.06f, 0.06f), tire);
-        Part(PrimitiveType.Cube, "Fork", visual, new Vector3(0, 0.75f, 0.62f), new Vector3(0.08f, 0.6f, 0.08f), red);
-        foreach (float z in new[] { 0.65f, -0.65f })
-        {
-            var w = Part(PrimitiveType.Cylinder, "Wheel", visual, new Vector3(0, 0.3f, z), new Vector3(0.6f, 0.06f, 0.6f), tire);
-            w.localRotation = Quaternion.Euler(0, 0, 90);
-        }
-        Part(PrimitiveType.Capsule, "Rider", visual, new Vector3(0, 1.3f, -0.05f), new Vector3(0.45f, 0.45f, 0.4f),
-            Mat("Rider", new Color(0.3f, 0.45f, 0.82f)));
-        Part(PrimitiveType.Sphere, "Helmet", visual, new Vector3(0, 1.85f, 0.02f), Vector3.one * 0.34f,
-            Mat("Helmet", new Color(1f, 0.85f, 0.25f)));
-        Part(PrimitiveType.Cube, "DeliveryBox", visual, new Vector3(0, 1.05f, -0.68f), new Vector3(0.6f, 0.42f, 0.5f),
-            Mat("DeliveryBox", new Color(1f, 0.58f, 0.18f)));
+        BikeModel.Build(visual);
 
         var controller = bike.AddComponent<BikeController>();
         controller.tuning = bikeTuning;
@@ -287,7 +275,7 @@ public static class PrototypeSceneBuilder
         return ps;
     }
 
-    static ParticleSystem NewParticles(string name, Transform parent, Material m)
+    internal static ParticleSystem NewParticles(string name, Transform parent, Material m)
     {
         var ps = new GameObject(name).AddComponent<ParticleSystem>();
         ps.transform.SetParent(parent, false);
@@ -361,7 +349,7 @@ public static class PrototypeSceneBuilder
         return mesh;
     }
 
-    static Transform BuildGoal(Vector3 pos)
+    internal static Transform BuildGoal(Vector3 pos)
     {
         var goal = new GameObject("Goal").transform;
         goal.position = pos;
@@ -374,7 +362,7 @@ public static class PrototypeSceneBuilder
         return goal;
     }
 
-    static void BuildUI(GameObject bike, Transform goal)
+    internal static void BuildUI(GameObject bike, Transform goal)
     {
         var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         var canvasGo = new GameObject("HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -413,11 +401,20 @@ public static class PrototypeSceneBuilder
         hud.label = soupText;
         hud.popup = popup;
 
+        // 밝은 노을 위에서도 읽히게 HUD 글자에 어두운 테두리를 준다
+        void Readable(Text t)
+        {
+            var o = t.gameObject.AddComponent<Outline>();
+            o.effectColor = new Color(0.2f, 0.08f, 0.16f, 0.75f);
+            o.effectDistance = new Vector2(2f, -2f);
+        }
         var timeText = Label("Time", c, font, "0.0초", 40, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-40, -36), new Vector2(320, 60));
         var speedText = Label("Speed", c, font, "0 km/h", 52, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-40, 36), new Vector2(360, 80));
         var hintText = Label("Hint", c, font, "", 32, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -40), new Vector2(900, 60));
-        Label("Controls", c, font, "W/↑ 가속   S/↓ 브레이크·후진   A D/← → 방향   Shift 살살", 22, TextAnchor.LowerLeft,
+        var controls = Label("Controls", c, font, "W/↑ 가속   S/↓ 브레이크·후진   A D/← → 방향   Shift 살살", 22, TextAnchor.LowerLeft,
             Vector2.zero, Vector2.zero, new Vector2(40, 36), new Vector2(900, 40));
+
+        foreach (var t in new[] { soupText, timeText, speedText, hintText, controls }) Readable(t);
 
         // 결과 화면
         var panel = Rect("ResultPanel", c, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
@@ -451,7 +448,7 @@ public static class PrototypeSceneBuilder
 
     // ---- 도우미 ----
 
-    static T LoadOrCreate<T>(string path) where T : ScriptableObject
+    internal static T LoadOrCreate<T>(string path) where T : ScriptableObject
     {
         var asset = AssetDatabase.LoadAssetAtPath<T>(path);
         if (asset != null) return asset;
@@ -473,7 +470,7 @@ public static class PrototypeSceneBuilder
         return m;
     }
 
-    static Material Mat(string name, Color color)
+    internal static Material Mat(string name, Color color, float smoothness = 0.25f)
     {
         string path = $"{Root}/Art/Materials/Proto_{name}.mat";
         var m = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -483,12 +480,12 @@ public static class PrototypeSceneBuilder
             AssetDatabase.CreateAsset(m, path);
         }
         m.SetColor("_BaseColor", color);
-        m.SetFloat("_Smoothness", 0.25f);
+        m.SetFloat("_Smoothness", smoothness);
         EditorUtility.SetDirty(m);
         return m;
     }
 
-    static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 size, Material m)
+    internal static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 size, Material m)
     {
         var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         go.name = name;
@@ -499,7 +496,7 @@ public static class PrototypeSceneBuilder
         return go;
     }
 
-    static void Visual(GameObject go) => Object.DestroyImmediate(go.GetComponent<Collider>());
+    internal static void Visual(GameObject go) => Object.DestroyImmediate(go.GetComponent<Collider>());
 
     /// <summary>
     /// 도로를 가로지르는 과속방지턱: 8° 경사로 두 개 (꼭대기 약 0.2m). yaw 0 = 남북 도로용.
@@ -522,7 +519,7 @@ public static class PrototypeSceneBuilder
         }
     }
 
-    static Transform Part(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material m)
+    internal static Transform Part(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material m)
     {
         var go = GameObject.CreatePrimitive(type);
         go.name = name;
