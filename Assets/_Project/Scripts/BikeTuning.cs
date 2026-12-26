@@ -45,5 +45,7 @@ namespace Gukmul
         [Tooltip("커브에서 차체가 기우는 최대 각도")]
         public float maxLean = 25f;
         public float leanResponse = 6f;
+        [Tooltip("가속하면 앞이 들리고 멈추면 숙이는 정도 (가속도 1 m/s²당 도)")]
+        public float pitchPerAccel = 0.45f;
     }
 }

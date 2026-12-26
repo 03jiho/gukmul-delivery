@@ -39,7 +39,7 @@ namespace Gukmul
         Rigidbody rb;
         float throttleSmoothed;
         float steerSmoothed;
-        float lean;
+        float lean, pitch;
 
         void Awake() => rb = GetComponent<Rigidbody>();
 
@@ -49,8 +49,10 @@ namespace Gukmul
             if (visual == null) return;
             float speedFactor = Mathf.Clamp01(Mathf.Abs(ForwardSpeed) / tuning.maxSpeed * 2f);
             float target = -steerSmoothed * speedFactor * tuning.maxLean;
-            lean = Mathf.Lerp(lean, target, 1f - Mathf.Exp(-tuning.leanResponse * Time.deltaTime));
-            visual.localRotation = Quaternion.Euler(0f, 0f, lean);
+            float k = 1f - Mathf.Exp(-tuning.leanResponse * Time.deltaTime);
+            lean = Mathf.Lerp(lean, target, k);
+            pitch = Mathf.Lerp(pitch, -LongAccel * tuning.pitchPerAccel, k);
+            visual.localRotation = Quaternion.Euler(pitch, 0f, lean);
         }
 
         void ReadDevices()
