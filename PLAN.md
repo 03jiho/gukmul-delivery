@@ -9,8 +9,8 @@
 | 프로젝트 폴더 | `Documents/GitHub/gukmul-delivery` (URP 템플릿 기반) |
 | Unity 에디터 | 6000.6.2f1 설치됨 (Unity Hub) |
 | 빌드 모듈 | WebGL, Windows Standalone 설치됨 |
-| Git | `main` 브랜치, 원격 저장소 없음 (로컬만) |
-| 진행 단계 | **6단계 완료 — 확인 대기** |
+| Git | `main` 브랜치, https://github.com/03jiho/gukmul-delivery (공개) |
+| 진행 단계 | **7단계 완료 — 웹에 공개됨** (https://03jiho.github.io/gukmul-delivery/) |
 
 ## 기술 결정
 
@@ -159,8 +159,11 @@ Assets/_Project/
 - [ ] 직접 들어 보고 소리 크기와 어울림 확인
 
 ### 7단계 — 웹 배포
-- [ ] WebGL 최종 빌드 (압축, 로딩 화면)
-- [ ] 배포 (GitHub Pages 또는 itch.io — 그때 정해서 결정을 받음)
+- [x] WebGL 최종 빌드 1.0.0 (약 20MB, 냄비가 차오르는 로딩 화면, 창에 맞춘 화면, 전체 화면 단추)
+- [x] 배포: GitHub Pages. 실제 주소에서 로딩, 시작, 운전 확인
+- [ ] 다른 컴퓨터와 브라우저에서 확인
+
+다시 올리는 방법: 메뉴 `국물배달 > 웹 빌드`로 만든 `Builds/Web`의 내용(`index.html`, `favicon.svg`, `thumbnail.jpg`, `Build/`)으로 `gh-pages` 브랜치를 통째로 바꾼다. 빈 파일 `.nojekyll`은 남겨 둔다. `main`에 올리는 것만으로는 게임이 바뀌지 않는다.
 
 ## 이번에 넣지 않는 것
 
@@ -177,3 +180,4 @@ Assets/_Project/
 | 2026-12-26 | 4단계 완료: 동네 맵, 주문 3개, 제한시간, 별점, 화살표, 주아 폰트, 첫 웹 빌드. 막힌 채 가속하면 국물이 줄던 버그 수정 |
 | 2026-12-26 | 5단계 완료: 신호등, 도는 차, 보행자, 빗길. 신호 때문에 제한시간을 늘림 |
 | 2026-12-26 | 6단계 완료: 효과음, 음악, 시작 화면, 일시정지, 튜토리얼 |
+| 2026-12-26 | 7단계 완료: 로딩 화면, README, 최종 빌드 1.0.0, GitHub Pages 공개 |
