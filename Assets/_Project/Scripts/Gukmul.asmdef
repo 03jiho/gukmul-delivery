@@ -1,6 +1,6 @@
 {
     "name": "Gukmul",
     "rootNamespace": "Gukmul",
-    "references": ["Unity.InputSystem", "UnityEngine.UI"],
+    "references": ["Unity.InputSystem", "Unity.Cinemachine", "UnityEngine.UI"],
     "autoReferenced": true
 }
