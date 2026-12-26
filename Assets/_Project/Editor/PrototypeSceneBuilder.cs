@@ -522,6 +522,7 @@ public static class PrototypeSceneBuilder
         var pauseTitle = Label("Title", pauseCard, font, "잠깐 쉬기", 60, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -28), new Vector2(0, 90));
 
         var gm = new GameObject("GameManager").AddComponent<GameManager>();
+        new GameObject("RenderQuality").AddComponent<RenderQuality>();   // 웹 페이지가 이름으로 찾는다
         var sound = AudioBuilder.Build(gm);
         var pause = gm.gameObject.AddComponent<PauseMenu>();
         pause.gm = gm;
