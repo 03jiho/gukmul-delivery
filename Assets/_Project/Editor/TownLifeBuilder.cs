@@ -119,6 +119,7 @@ public static partial class TownSceneBuilder
             go.transform.localPosition = new Vector3(c.Item2, 0, c.Item3);
             foreach (float x in new[] { -0.5f, 0.5f })
                 Part(PrimitiveType.Sphere, "HeadLamp", go.transform, new Vector3(x, 0.62f, b.max.z - 0.02f), new Vector3(0.28f, 0.2f, 0.1f), BikeModel.Glow("CarLamp", new Color(1f, 0.85f, 0.55f), 2.4f));
+            NoSmallShadows(go.transform, 1f);   // 바퀴와 전조등
             SetLayer(go.transform, IgnoreRaycastLayer);
             return car;
         }).ToArray();
@@ -230,6 +231,7 @@ public static partial class TownSceneBuilder
         hit.center = new Vector3(0, 0.85f, 0);
         hit.height = 1.7f;
         hit.radius = 0.3f;
+        NoSmallShadows(go.transform, 0.48f);
         SetLayer(go.transform, IgnoreRaycastLayer);
         return p;
     }

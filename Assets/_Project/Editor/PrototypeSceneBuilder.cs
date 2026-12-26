@@ -181,6 +181,7 @@ public static class PrototypeSceneBuilder
         var tank = bike.AddComponent<SoupTank>();
         tank.tuning = soupTuning;
         BuildPot(visual, controller, tank);
+        NoSmallShadows(visual, 0.42f);
         SetLayer(bike.transform, IgnoreRaycastLayer);
         return bike;
     }
@@ -612,6 +613,13 @@ public static class PrototypeSceneBuilder
         go.transform.localScale = scale;
         go.GetComponent<Renderer>().sharedMaterial = m;
         return go.transform;
+    }
+
+    /// <summary>이 크기(m)보다 작은 부품은 그림자를 만들지 않는다. 부품마다 그림자까지 그리면 웹에서 무겁다.</summary>
+    internal static void NoSmallShadows(Transform t, float size)
+    {
+        foreach (var r in t.GetComponentsInChildren<Renderer>())
+            if (Mathf.Max(r.bounds.size.x, r.bounds.size.y, r.bounds.size.z) < size) r.shadowCastingMode = ShadowCastingMode.Off;
     }
 
     internal static void SetLayer(Transform t, int layer)
