@@ -13,7 +13,7 @@ using static PrototypeSceneBuilder;
 /// 해 질 녘 동네 씬. 남북 도로 3줄(x 0, 60, 120)과 동서 도로 3줄(z 0, 80, 160)이 블록 4개를 나눈다.
 /// 메뉴: 국물배달 > 동네 씬(Town) 다시 만들기. 배치 모드: -executeMethod TownSceneBuilder.BuildAll
 /// </summary>
-public static class TownSceneBuilder
+public static partial class TownSceneBuilder
 {
     const string TownPath = Root + "/Scenes/Town.unity";
     const string Models = Root + "/Art/Kenney/", Tex = Root + "/Art/Textures/", Mats = Root + "/Art/Materials/";
@@ -54,7 +54,8 @@ public static class TownSceneBuilder
         BuildSkyline();
         foreach (var t in town.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
 
-        var (goal, _, cam) = BuildGameplay(orders);
+        var (goal, bike, cam) = BuildGameplay(orders);
+        BuildLife(bike);
         DressGoal(goal);
         cam.clearFlags = CameraClearFlags.Skybox;
         cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
@@ -144,9 +145,9 @@ public static class TownSceneBuilder
         orderShops.Add((new Vector3(88, 0, -9), "bunsik"));
         var orders = new[]
         {
-            MakeOrder("만둣국", "민지네 집", new Vector3(2.2f, 0, 18), 0f, new Vector3(56.5f, 0, 104), 35f, 0.8f, new Color(0.96f, 0.84f, 0.58f)),
-            MakeOrder("국밥", "공원 건너편 집", new Vector3(62.2f, 0, 112), 0f, new Vector3(122.5f, 0, 44), 48f, 1f, new Color(0.93f, 0.42f, 0.12f)),
-            MakeOrder("어묵탕", "골목 끝 할머니 댁", new Vector3(100, 0, 2.2f), 270f, new Vector3(-2.5f, 0, 142), 50f, 1.4f, new Color(0.86f, 0.62f, 0.26f)),
+            MakeOrder("만둣국", "민지네 집", new Vector3(2.2f, 0, 18), 0f, new Vector3(56.5f, 0, 104), 45f, 0.8f, new Color(0.96f, 0.84f, 0.58f)),
+            MakeOrder("국밥", "공원 건너편 집", new Vector3(62.2f, 0, 112), 0f, new Vector3(122.5f, 0, 44), 55f, 1f, new Color(0.93f, 0.42f, 0.12f)),
+            MakeOrder("어묵탕", "골목 끝 할머니 댁", new Vector3(100, 0, 2.2f), 270f, new Vector3(-2.5f, 0, 142), 65f, 1.4f, new Color(0.86f, 0.62f, 0.26f), rain: true),
         };
         keepClear.Clear();
         foreach (var o in orders) { keepClear.Add(o.shop.position); keepClear.Add(o.spot.position); }
@@ -237,8 +238,8 @@ public static class TownSceneBuilder
         foreach (var (x, z) in new[] { (0, 46), (0, 118), (60, 34), (60, 134), (120, 112), (120, 20) }) Bump(town, new Vector3(x, 0, z), 0f, stripes);
         foreach (var (x, z) in new[] { (30, 0), (76, 0), (30, 80), (90, 80), (32, 160), (90, 160) }) Bump(town, new Vector3(x, 0, z), 90f, stripes);
 
-        // 택배 상자와 고깔: 가운데로 빠져나갈 틈은 남긴다
-        foreach (var (x, z) in new[] { (1.8f, 98f), (-1.8f, 60f), (58.2f, 48f), (61.8f, 58f), (118.2f, 130f), (121.8f, 140f), (118.2f, 62f), (48f, -1.8f), (42f, 78.2f), (78f, 161.8f) })
+        // 택배 상자와 고깔: 차가 다니지 않는 차선에만 둔다
+        foreach (var (x, z) in new[] { (58.2f, 22f), (58.2f, 50f), (61.8f, 144f), (42f, 78.2f), (24f, 78.2f), (76f, 81.8f), (104f, 81.8f) })
         {
             var c = new GameObject("Crate").AddComponent<BoxCollider>();
             c.transform.SetParent(town, false);

@@ -18,7 +18,7 @@ public static class PrototypeSceneBuilder
 {
     internal const string Root = "Assets/_Project";
     internal const string ScenePath = Root + "/Scenes/Prototype.unity";
-    const int IgnoreRaycastLayer = 2;
+    internal const int IgnoreRaycastLayer = 2;
 
     [MenuItem("국물배달/시험용 씬(Prototype) 다시 만들기")]
     static void BuildFromMenu()
@@ -349,13 +349,13 @@ public static class PrototypeSceneBuilder
         return mesh;
     }
 
-    internal static Order MakeOrder(string food, string customer, Vector3 shop, float yaw, Vector3 spot, float limit, float sensitivity, Color soup)
+    internal static Order MakeOrder(string food, string customer, Vector3 shop, float yaw, Vector3 spot, float limit, float sensitivity, Color soup, bool rain = false)
     {
         var a = new GameObject("Shop - " + food).transform;
         a.SetPositionAndRotation(shop, Quaternion.Euler(0, yaw, 0));
         var b = new GameObject("Customer - " + customer).transform;
         b.position = spot;
-        return new Order { food = food, customer = customer, shop = a, spot = b, timeLimit = limit, sensitivity = sensitivity, soupColor = soup };
+        return new Order { food = food, customer = customer, shop = a, spot = b, timeLimit = limit, sensitivity = sensitivity, soupColor = soup, rain = rain };
     }
 
     internal static Transform BuildGoal(Vector3 pos)
@@ -433,13 +433,15 @@ public static class PrototypeSceneBuilder
         }
         var timeText = Label("Time", c, font, "", 64, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-44, -30), new Vector2(320, 80));
         var speedText = Label("Speed", c, font, "0 km/h", 56, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-44, 32), new Vector2(360, 80));
-        var hintText = Label("Hint", c, font, "", 38, TextAnchor.UpperCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -128), new Vector2(900, 60));
+        var hintText = Label("Hint", c, font, "", 38, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-44, -112), new Vector2(700, 60));
+        var warnText = Label("Warn", c, font, "", 60, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -270), new Vector2(900, 80));
+        warnText.color = new Color(1f, 0.86f, 0.3f);
         var controls = Label("Controls", c, font, "W 가속   S 브레이크, 후진   A D 방향   Shift 살살   R 다시", 26, TextAnchor.LowerLeft,
             Vector2.zero, Vector2.zero, new Vector2(40, 32), new Vector2(1000, 40));
-        foreach (var t in new[] { soupText, timeText, speedText, hintText, controls }) Readable(t);
+        foreach (var t in new[] { soupText, timeText, speedText, hintText, warnText, controls }) Readable(t);
 
-        // 목적지 화살표 (위 가운데)
-        var arrow = Rect("Arrow", c, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -72), new Vector2(84, 84));
+        // 목적지 화살표 (시간 왼쪽. 가운데 위는 신호등이 보이는 자리라 비워 둔다)
+        var arrow = Rect("Arrow", c, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-270, -68), new Vector2(84, 84));
         arrow.pivot = new Vector2(0.5f, 0.5f);
         var arrowImage = arrow.gameObject.AddComponent<Image>();
         arrowImage.sprite = UISprite("ui_arrow", 0);
@@ -462,10 +464,10 @@ public static class PrototypeSceneBuilder
         }
 
         // 주문 창 (왼쪽: 오토바이와 가게가 보이게)
-        var order = Rect("OrderPanel", c, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 0), new Vector2(690, 420));
+        var order = Rect("OrderPanel", c, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 0), new Vector2(690, 460));
         Panel(order, new Color(1f, 0.96f, 0.9f));
         var orderTitle = Label("Title", order, font, "", 56, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -24), new Vector2(0, 80));
-        var orderBody = Label("Body", order, font, "", 36, TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 14), new Vector2(-60, 170));
+        var orderBody = Label("Body", order, font, "", 36, TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, 14), new Vector2(-60, 215));
         var accept = Confirm(order, out _, "출발! (Enter)");
 
         // 결과 창
@@ -474,7 +476,7 @@ public static class PrototypeSceneBuilder
         var card = Rect("Card", panel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760, 660));
         Panel(card, new Color(1f, 0.96f, 0.9f));
         var title = Label("Title", card, font, "", 68, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -30), new Vector2(0, 90));
-        var body = Label("Body", card, font, "", 36, TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, -60), new Vector2(-60, 230));
+        var body = Label("Body", card, font, "", 36, TextAnchor.MiddleCenter, new Vector2(0, 0.5f), new Vector2(1, 0.5f), new Vector2(0, -60), new Vector2(-60, 280));
         var stars = new Image[5];
         for (int i = 0; i < stars.Length; i++)
         {
@@ -496,6 +498,7 @@ public static class PrototypeSceneBuilder
         gm.timeText = timeText;
         gm.speedText = speedText;
         gm.hintText = hintText;
+        gm.warnText = warnText;
         gm.arrow = arrow;
         gm.orderPanel = order.gameObject;
         gm.orderTitle = orderTitle;
@@ -611,7 +614,7 @@ public static class PrototypeSceneBuilder
         return go.transform;
     }
 
-    static void SetLayer(Transform t, int layer)
+    internal static void SetLayer(Transform t, int layer)
     {
         t.gameObject.layer = layer;
         foreach (Transform child in t) SetLayer(child, layer);

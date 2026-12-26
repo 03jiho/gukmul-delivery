@@ -18,6 +18,8 @@ namespace Gukmul
         [Tooltip("쏟아지는 양에 곱하는 값. 1보다 크면 잘 쏟아진다")]
         public float sensitivity = 1f;
         public Color soupColor = new Color(0.93f, 0.42f, 0.12f);
+        [Tooltip("비가 오는 주문. 길이 미끄럽고 더 쏟아진다")]
+        public bool rain;
     }
 
     public enum Phase { Order, Drive, Result, Summary }
@@ -31,6 +33,10 @@ namespace Gukmul
         public ChaseCamera chase;
         [Tooltip("목적지 표시. 주문마다 손님 자리로 옮겨 간다")]
         public Transform goal;
+        [Tooltip("신호, 차, 보행자. 없어도 된다 (시험용 씬)")]
+        public Traffic traffic;
+        [Tooltip("비. 없어도 된다 (시험용 씬)")]
+        public Weather weather;
         public Order[] orders;
         [Tooltip("목적지 반경 (m)")]
         public float deliverRadius = 3f;
@@ -40,6 +46,8 @@ namespace Gukmul
         [Header("HUD")]
         public Text timeText;
         public Text speedText, hintText;
+        [Tooltip("신호 위반처럼 점수가 깎일 때 뜨는 글자")]
+        public Text warnText;
         [Tooltip("목적지 방향을 가리키는 화살표 (위쪽이 정면)")]
         public RectTransform arrow;
         public Color timeColor = Color.white, hurryColor = new Color(1f, 0.36f, 0.25f);
@@ -66,6 +74,8 @@ namespace Gukmul
         public bool Finished => Phase >= Phase.Result;
         public bool Delivered { get; private set; }
         public int Stars { get; private set; }
+        /// <summary>이번 주문에서 규칙을 어긴 횟수</summary>
+        public int Violations { get; private set; }
         public int TotalStars { get; private set; }
         public int TotalScore { get; private set; }
 
@@ -73,6 +83,7 @@ namespace Gukmul
         {
             acceptButton.onClick.AddListener(Accept);
             nextButton.onClick.AddListener(Next);
+            if (traffic != null) traffic.Violated += OnViolated;
         }
 
         void Start() => ShowOrder(0);
@@ -85,12 +96,16 @@ namespace Gukmul
             Phase = Phase.Order;
             Elapsed = 0f;
             Delivered = false;
-            Stars = 0;
+            Stars = Violations = 0;
+            warnTimer = 0f;
 
             var o = Current;
             bike.Place(o.shop.position, o.shop.rotation);
             HoldBike();
-            soup.Refill(o.sensitivity);
+            bike.wet = o.rain;
+            soup.Refill(o.sensitivity * (o.rain ? soup.tuning.rainLoss : 1f));
+            if (weather != null) weather.Set(o.rain);
+            if (traffic != null) traffic.Restart();
             soup.draining = false;
             soupVisual.SetColor(o.soupColor);
             chase.Snap();
@@ -100,7 +115,7 @@ namespace Gukmul
             orderPanel.SetActive(true);
             orderTitle.text = $"주문 {index + 1}/{orders.Length}   {o.food}";
             string spill = o.sensitivity > 1.1f ? "찰랑찰랑, 아주 잘 쏟아져요" : o.sensitivity < 0.9f ? "걸쭉해서 잘 안 쏟아져요" : "보통이에요";
-            orderBody.text = $"받는 곳   {o.customer}\n제한시간   {o.timeLimit:0}초\n국물   {spill}";
+            orderBody.text = $"받는 곳   {o.customer}\n제한시간   {o.timeLimit:0}초\n국물   {spill}" + (o.rain ? "\n날씨   비! 길이 미끄러워요" : "");
         }
 
         /// <summary>주문을 받고 출발한다.</summary>
@@ -129,6 +144,9 @@ namespace Gukmul
             timeText.text = $"{Mathf.CeilToInt(TimeLeft)}초";
             timeText.color = Phase == Phase.Drive && TimeLeft < 10f ? hurryColor : timeColor;
             GuideToGoal(out float dist);
+            warnTimer -= Time.deltaTime;
+            warnText.enabled = warnTimer > 0f;
+            warnText.rectTransform.localScale = Vector3.one * (1f + 0.5f * Mathf.Clamp01(warnTimer / WarnTime * 6f - 5f));
 
             if (Phase != Phase.Drive)
             {
@@ -145,6 +163,17 @@ namespace Gukmul
             if (soup.IsEmpty) Finish(false, "국물이 다 쏟아졌어요.");
             else if (inZone && Mathf.Abs(bike.ForwardSpeed) < deliverMaxSpeed) Finish(true, null);
             else if (TimeLeft <= 0f) Finish(false, "제한시간이 지났어요.");
+        }
+
+        const float WarnTime = 1.6f;
+        float warnTimer;
+
+        void OnViolated(Violation v)
+        {
+            if (Phase != Phase.Drive) return;
+            Violations++;
+            warnTimer = WarnTime;
+            warnText.text = $"{(v == Violation.Signal ? "신호 위반!" : "사람 조심!")}  -{soup.tuning.violationPoints}점";
         }
 
         static bool Confirmed()
@@ -175,12 +204,12 @@ namespace Gukmul
 
             if (delivered)
             {
-                Stars = soup.tuning.Stars(soup.Ratio, TimeLeft / Current.timeLimit);
-                int score = soup.tuning.Score(soup.Amount, TimeLeft);
+                Stars = soup.tuning.Stars(soup.Ratio, TimeLeft / Current.timeLimit, Violations);
+                int score = soup.tuning.Score(soup.Amount, TimeLeft, Violations);
                 TotalStars += Stars;
                 TotalScore += score;
                 resultTitle.text = "배달 완료!";
-                resultBody.text = $"남은 국물   {soup.Ratio * 100f:0}%\n남은 시간   {TimeLeft:0}초\n{WorstCause()}\n점수   {score}";
+                resultBody.text = $"남은 국물   {soup.Ratio * 100f:0}%\n남은 시간   {TimeLeft:0}초\n{WorstCause()}\n{(Violations > 0 ? $"교통 위반   {Violations}번 -{Violations * soup.tuning.violationPoints}점\n" : "")}점수   {score}";
                 nextLabel.text = Index + 1 < orders.Length ? "다음 주문 (Enter)" : "오늘의 결과 (Enter)";
             }
             else

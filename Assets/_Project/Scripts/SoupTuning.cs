@@ -33,17 +33,25 @@ namespace Gukmul
         public float crashThreshold = 1.5f;
         public float crashLoss = 6f;
 
+        [Header("비")]
+        [Tooltip("비가 올 때 쏟아지는 양에 곱하는 값")]
+        public float rainLoss = 1.2f;
+
         [Header("점수")]
         [Tooltip("남은 국물 1당 점수")]
         public float soupPoints = 10f;
         [Tooltip("제한시간이 1초 남을 때마다 받는 점수")]
         public float timePoints = 30f;
+        [Tooltip("신호 위반이나 사람을 놀라게 할 때마다 깎는 점수")]
+        public int violationPoints = 300;
 
         [Header("별점")]
         [Tooltip("별점에서 국물이 차지하는 비중. 나머지는 시간")]
         [Range(0f, 1f)] public float soupWeight = 0.7f;
         [Tooltip("제한시간이 이 비율만큼 남으면 시간은 만점")]
         [Range(0.05f, 1f)] public float fullTimeAt = 0.4f;
+        [Tooltip("신호 위반이나 사람을 놀라게 할 때마다 깎이는 만족도 (0~1)")]
+        [Range(0f, 1f)] public float violationWeight = 0.15f;
         [Tooltip("별 2, 3, 4, 5개를 받는 만족도 (0~1)")]
         public float[] starSteps = { 0.4f, 0.58f, 0.74f, 0.88f };
 
@@ -63,13 +71,13 @@ namespace Gukmul
 
         public float CrashLoss(float deltaV) => Over(deltaV, crashThreshold) * crashLoss;
 
-        public int Score(float soupLeft, float timeLeft) =>
-            Mathf.RoundToInt(Mathf.Max(0f, soupLeft) * soupPoints + Mathf.Max(0f, timeLeft) * timePoints);
+        public int Score(float soupLeft, float timeLeft, int violations = 0) => Mathf.Max(0,
+            Mathf.RoundToInt(Mathf.Max(0f, soupLeft) * soupPoints + Mathf.Max(0f, timeLeft) * timePoints) - violations * violationPoints);
 
         /// <summary>배달에 성공했을 때 별 1~5개. 두 값 모두 0~1 비율.</summary>
-        public int Stars(float soupRatio, float timeLeftRatio)
+        public int Stars(float soupRatio, float timeLeftRatio, int violations = 0)
         {
-            float happy = soupWeight * soupRatio + (1f - soupWeight) * Mathf.Clamp01(timeLeftRatio / fullTimeAt);
+            float happy = soupWeight * soupRatio + (1f - soupWeight) * Mathf.Clamp01(timeLeftRatio / fullTimeAt) - violations * violationWeight;
             int n = 1;
             foreach (float step in starSteps) if (happy >= step) n++;
             return n;
