@@ -95,6 +95,19 @@ for k in range(24):
 ring = ring.filter(ImageFilter.GaussianBlur(3)).resize((256, 256))
 Image.merge("RGBA", [Image.new("L", (256, 256), 255)] * 3 + [ring]).save(OUT + "ring.png")
 
+# ---- 화면(UI) 그림: 흰색으로 만들고 색은 Unity에서 입힌다 ----
+def ui(name, size, draw):
+    im = Image.new("L", (size * 4, size * 4)); draw(ImageDraw.Draw(im), size * 4)
+    im = im.resize((size, size), Image.LANCZOS)
+    Image.merge("RGBA", [Image.new("L", im.size, 255)] * 3 + [im]).save(OUT + name)
+def star_points(s):
+    return [(s / 2 + s * r * math.sin(k * math.pi / 5), s * .53 - s * r * math.cos(k * math.pi / 5)) for k in range(10) for r in [.5 if k % 2 == 0 else .24]]
+ui("ui_star.png", 128, lambda d, s: d.polygon(star_points(s), fill=255))
+ui("ui_rounded.png", 64, lambda d, s: d.rounded_rectangle((0, 0, s - 1, s - 1), s * .36, fill=255))
+ui("ui_arrow.png", 128, lambda d, s: d.polygon([(s * .5, s * .04), (s * .9, s * .92), (s * .5, s * .7), (s * .1, s * .92)], fill=255))
+beam = Image.new("L", (4, 128)); beam.putdata([int(200 * (y / 127) ** 1.6) for y in range(128) for _ in range(4)])   # 위로 갈수록 옅은 빛기둥
+Image.merge("RGBA", [Image.new("L", beam.size, 255)] * 3 + [beam]).save(OUT + "beam.png")
+
 # ---- 한글 간판: 자모를 획(0~1 좌표)으로 정의해 조합한다 ----
 C = {
     "ㄱ": [[(0, 0), (1, 0), (.95, 1)]], "ㄴ": [[(0, 0), (0, 1), (1, 1)]],

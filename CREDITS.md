@@ -2,6 +2,8 @@
 
 ## 외부 에셋
 
+### 모델
+
 모두 **CC0 1.0** (출처 표시 의무 없음, 상업적 이용 가능)입니다. 라이선스 원문: https://creativecommons.org/publicdomain/zero/1.0/
 
 | 에셋 | 버전 | 제작자 | 제작자 페이지 | 받은 파일 | 받은 날 |
@@ -13,6 +15,12 @@
 
 - 쓰는 모델만 `Assets/_Project/Art/Kenney/`에 넣었습니다.
 - `Assets/_Project/Art/Textures/`의 `suburban_*.png`, `commercial_*.png`는 Kenney 팔레트의 색을 바꾼 것입니다 (`Tools/make_textures.py`).
+
+### 폰트
+
+| 에셋 | 제작자 | 라이선스 | 받은 파일 | 받은 날 |
+|---|---|---|---|---|
+| 주아 (Jua) | The Jua Project Authors | SIL Open Font License 1.1 (전문: `Assets/_Project/Art/Fonts/OFL.txt`) | https://github.com/google/fonts/tree/main/ofl/jua | 2026-12-26 |
 
 ## 직접 만든 것
 
