@@ -25,6 +25,8 @@ public abstract class DrivingTests
         yield return null;
         gm = Object.FindAnyObjectByType<GameManager>();
         bike = gm.bike;
+        Object.FindAnyObjectByType<Tutorial>().enabled = false;   // 출발 전에 시간을 멈추지 않게
+        gm.StartGame();
         bumps = Object.FindObjectsByType<Transform>(FindObjectsSortMode.None).Where(t => t.name == "Bump").Select(t => t.position).ToArray();
     }
 
@@ -114,6 +116,65 @@ public class PrototypeTests : DrivingTests
         Assert.Greater(careful, 0.85f, "조심히 몰면 국물이 거의 남아야 함");
         Assert.Less(gm.soup.Ratio, careful - 0.15f, "거칠게 몰면 눈에 띄게 더 쏟아져야 함");
         Assert.Less(gm.Elapsed, carefulTime, "대신 거칠게 몰면 더 빨라야 함");
+    }
+
+    [UnityTest]
+    public IEnumerator Title_Tutorial_Pause()
+    {
+        SceneManager.LoadScene("Prototype");
+        yield return null;
+        yield return null;
+        gm = Object.FindAnyObjectByType<GameManager>();
+        bike = gm.bike;
+        var pause = Object.FindAnyObjectByType<PauseMenu>();
+        var tutorial = Object.FindAnyObjectByType<Tutorial>();
+
+        Assert.AreEqual(Phase.Title, gm.Phase);
+        Assert.IsFalse(gm.playHud.activeSelf);
+        pause.Set(true);
+        Assert.IsFalse(pause.Paused, "시작 화면에서는 멈출 게 없음");
+        gm.Accept();
+        Assert.AreEqual(Phase.Title, gm.Phase, "주문을 보기 전에 출발하면 안 됨");
+        gm.StartGame();
+        Assert.IsTrue(gm.playHud.activeSelf && gm.orderPanel.activeSelf);
+
+        Accept(false);
+        yield return new WaitForSeconds(2f);
+        Assert.IsTrue(tutorial.panel.activeSelf);
+        Assert.AreEqual(0f, gm.Elapsed, "첫 주문은 출발하기 전에 시간이 흐르면 안 됨");
+        bike.throttle = 1f;
+        yield return new WaitForSeconds(1.5f);
+        Assert.Greater(gm.Elapsed, 0.5f);
+
+        float scale = Time.timeScale, elapsed = gm.Elapsed;
+        Vector3 at = bike.transform.position;
+        pause.Set(true);
+        yield return new WaitForSecondsRealtime(0.3f);
+        Assert.AreEqual(elapsed, gm.Elapsed);
+        Assert.AreEqual(at, bike.transform.position, "멈추면 오토바이도 서야 함");
+        pause.retry.onClick.Invoke();
+        Assert.AreEqual(scale, Time.timeScale, "멈추기 전 빠르기로 돌아와야 함");
+        Assert.AreEqual(Phase.Order, gm.Phase);
+        pause.Set(true);
+        pause.title.onClick.Invoke();
+        Assert.AreEqual(Phase.Title, gm.Phase);
+        Assert.IsFalse(gm.orderPanel.activeSelf);
+    }
+
+    [Test]
+    public void SynthLoops_HaveNoSeam()
+    {
+        foreach (var clip in new[] { GameAudio.EngineLoop(), GameAudio.BrakeLoop(), GameAudio.RainLoop() })
+        {
+            var x = new float[clip.samples];
+            clip.GetData(x, 0);
+            float step = 0f, loud = 0f;
+            for (int i = 1; i < x.Length; i++) { step = Mathf.Max(step, Mathf.Abs(x[i] - x[i - 1])); loud += x[i] * x[i]; }
+            loud = Mathf.Sqrt(loud / x.Length);
+            Debug.Log($"[LAP] 소리 {clip.name}: 크기 {loud:0.000}, 가장 큰 변화 {step:0.000}, 이음새 {Mathf.Abs(x[0] - x[^1]):0.000}");
+            Assert.Greater(loud, 0.02f, clip.name);
+            Assert.LessOrEqual(Mathf.Abs(x[0] - x[^1]), step, clip.name + "의 이음새가 튀면 안 됨");
+        }
     }
 
     [UnityTest]

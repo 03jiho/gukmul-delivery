@@ -22,9 +22,9 @@ namespace Gukmul
         public bool rain;
     }
 
-    public enum Phase { Order, Drive, Result, Summary }
+    public enum Phase { Title, Order, Drive, Result, Summary }
 
-    /// <summary>게임 흐름: 주문 받기 → 운전 → 전달(또는 실패) → 별점 → 다음 주문 → 마지막에 합계.</summary>
+    /// <summary>게임 흐름: 시작 화면 → 주문 받기 → 운전 → 전달(또는 실패) → 별점 → 다음 주문 → 마지막에 합계.</summary>
     public class GameManager : MonoBehaviour
     {
         public BikeController bike;
@@ -52,6 +52,13 @@ namespace Gukmul
         public RectTransform arrow;
         public Color timeColor = Color.white, hurryColor = new Color(1f, 0.36f, 0.25f);
 
+        [Header("시작 화면")]
+        [Tooltip("시작 화면에서만 켜지는 것 (제목, 카메라)")]
+        public GameObject[] titleOnly;
+        [Tooltip("시작 화면에서는 숨기는 것 (게이지, 시간 등)")]
+        public GameObject playHud;
+        public Button startButton;
+
         [Header("주문 창")]
         public GameObject orderPanel;
         public Text orderTitle, orderBody;
@@ -76,17 +83,48 @@ namespace Gukmul
         public int Stars { get; private set; }
         /// <summary>이번 주문에서 규칙을 어긴 횟수</summary>
         public int Violations { get; private set; }
+        /// <summary>켜져 있으면 시간이 흐르지 않는다 (튜토리얼에서 출발하기 전)</summary>
+        [System.NonSerialized] public bool holdClock;
+        /// <summary>결과 창에서 별이 하나 켜질 때마다 (몇 번째인지)</summary>
+        public event System.Action<int> StarShown;
         public int TotalStars { get; private set; }
         public int TotalScore { get; private set; }
 
         void Awake()
         {
+            startButton.onClick.AddListener(StartGame);
             acceptButton.onClick.AddListener(Accept);
             nextButton.onClick.AddListener(Next);
             if (traffic != null) traffic.Violated += OnViolated;
         }
 
-        void Start() => ShowOrder(0);
+        void Start() => ShowTitle();
+
+        public void ShowTitle()
+        {
+            ShowOrder(0);
+            Phase = Phase.Title;
+            orderPanel.SetActive(false);
+            TitleVisible(true);
+        }
+
+        /// <summary>시작 화면에서 첫 주문으로 넘어간다.</summary>
+        public void StartGame()
+        {
+            if (Phase != Phase.Title) return;
+            Phase = Phase.Order;
+            TitleVisible(false);
+            orderPanel.SetActive(true);
+        }
+
+        void TitleVisible(bool on)
+        {
+            foreach (var g in titleOnly) g.SetActive(on);
+            playHud.SetActive(!on);
+        }
+
+        /// <summary>같은 주문을 처음부터 다시.</summary>
+        public void Retry() => ShowOrder(Index);
 
         void ShowOrder(int index)
         {
@@ -140,6 +178,7 @@ namespace Gukmul
 
         void Update()
         {
+            if (Time.timeScale == 0f) return;   // 일시정지
             speedText.text = $"{Mathf.Abs(bike.ForwardSpeed) * 3.6f:0} km/h";
             timeText.text = $"{Mathf.CeilToInt(TimeLeft)}초";
             timeText.color = Phase == Phase.Drive && TimeLeft < 10f ? hurryColor : timeColor;
@@ -150,13 +189,13 @@ namespace Gukmul
 
             if (Phase != Phase.Drive)
             {
-                if (Confirmed()) { if (Phase == Phase.Order) Accept(); else Next(); }
+                if (Confirmed()) { if (Phase == Phase.Title) StartGame(); else if (Phase == Phase.Order) Accept(); else Next(); }
                 return;
             }
             var k = Keyboard.current;
-            if (k != null && k.rKey.wasPressedThisFrame) { ShowOrder(Index); return; }
+            if (k != null && k.rKey.wasPressedThisFrame) { Retry(); return; }
 
-            Elapsed += Time.deltaTime;
+            if (!holdClock) Elapsed += Time.deltaTime;
             bool inZone = dist < deliverRadius;
             hintText.text = inZone ? "멈춰서 전달하세요!" : $"{Current.customer}   {dist:0}m";
 
@@ -240,6 +279,7 @@ namespace Gukmul
             for (int i = 0; i < count; i++)
             {
                 stars[i].color = starOn;
+                StarShown?.Invoke(i);
                 for (float t = 0f; t < 1f; t += Time.deltaTime / 0.22f)
                 {
                     stars[i].rectTransform.localScale = Vector3.one * Mathf.Lerp(1.7f, 1f, t);

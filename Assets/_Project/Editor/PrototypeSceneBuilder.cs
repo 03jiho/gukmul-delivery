@@ -400,8 +400,11 @@ public static class PrototypeSceneBuilder
             return i;
         }
 
+        // 운전 중에 보이는 것. 시작 화면에서는 통째로 숨긴다
+        var play = Rect("PlayHud", c, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
         // 국물 게이지 (왼쪽 위)
-        var gaugeBg = Rect("SoupGauge", c, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -36), new Vector2(480, 64));
+        var gaugeBg = Rect("SoupGauge", play, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -36), new Vector2(480, 64));
         Panel(gaugeBg, ink);
         // 게이지 폭은 안쪽 영역의 비율로 준다 (여백을 fill에 주면 0%에서 폭이 음수가 된다)
         var inner = Rect("Inner", gaugeBg, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-14, -14));
@@ -412,7 +415,7 @@ public static class PrototypeSceneBuilder
         var fillImage = Panel(fill, Color.white);
         var soupText = Label("Label", gaugeBg, font, "국물 100%", 32, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-        var popup = Label("SpillPopup", c, font, "", 60, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -190), new Vector2(700, 80));
+        var popup = Label("SpillPopup", play, font, "", 60, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -190), new Vector2(700, 80));
         var outline = popup.gameObject.AddComponent<Outline>();
         outline.effectColor = new Color(1f, 0.97f, 0.9f);
         outline.effectDistance = new Vector2(3f, -3f);
@@ -432,17 +435,17 @@ public static class PrototypeSceneBuilder
             o.effectColor = new Color(0.2f, 0.08f, 0.16f, 0.75f);
             o.effectDistance = new Vector2(2f, -2f);
         }
-        var timeText = Label("Time", c, font, "", 64, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-44, -30), new Vector2(320, 80));
-        var speedText = Label("Speed", c, font, "0 km/h", 56, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-44, 32), new Vector2(360, 80));
-        var hintText = Label("Hint", c, font, "", 38, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-44, -112), new Vector2(700, 60));
-        var warnText = Label("Warn", c, font, "", 60, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -270), new Vector2(900, 80));
+        var timeText = Label("Time", play, font, "", 64, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-44, -30), new Vector2(320, 80));
+        var speedText = Label("Speed", play, font, "0 km/h", 56, TextAnchor.LowerRight, new Vector2(1, 0), new Vector2(1, 0), new Vector2(-44, 32), new Vector2(360, 80));
+        var hintText = Label("Hint", play, font, "", 38, TextAnchor.UpperRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-44, -112), new Vector2(700, 60));
+        var warnText = Label("Warn", play, font, "", 60, TextAnchor.MiddleCenter, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -270), new Vector2(900, 80));
         warnText.color = new Color(1f, 0.86f, 0.3f);
-        var controls = Label("Controls", c, font, "W 가속   S 브레이크, 후진   A D 방향   Shift 살살   R 다시", 26, TextAnchor.LowerLeft,
+        var controls = Label("Controls", play, font, "W 가속   S 브레이크, 후진   A D 방향   Shift 살살   R 다시   Esc 멈춤", 26, TextAnchor.LowerLeft,
             Vector2.zero, Vector2.zero, new Vector2(40, 32), new Vector2(1000, 40));
         foreach (var t in new[] { soupText, timeText, speedText, hintText, warnText, controls }) Readable(t);
 
         // 목적지 화살표 (시간 왼쪽. 가운데 위는 신호등이 보이는 자리라 비워 둔다)
-        var arrow = Rect("Arrow", c, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-270, -68), new Vector2(84, 84));
+        var arrow = Rect("Arrow", play, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-270, -68), new Vector2(84, 84));
         arrow.pivot = new Vector2(0.5f, 0.5f);
         var arrowImage = arrow.gameObject.AddComponent<Image>();
         arrowImage.sprite = UISprite("ui_arrow", 0);
@@ -452,10 +455,10 @@ public static class PrototypeSceneBuilder
         arrowLine.effectColor = new Color(0.1f, 0.2f, 0.16f, 0.85f);
         arrowLine.effectDistance = new Vector2(4f, -4f);
 
-        Button Confirm(Transform card, out Text label, string text)
+        Button Confirm(Transform card, out Text label, string text, float y = 40f, bool quiet = false)
         {
-            var rt = Rect("Button", card, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 40), new Vector2(420, 84));
-            var img = Panel(rt, new Color(1f, 0.5f, 0.16f));
+            var rt = Rect("Button", card, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, y), new Vector2(420, 84));
+            var img = Panel(rt, quiet ? new Color(0.62f, 0.45f, 0.38f) : new Color(1f, 0.5f, 0.16f));
             var b = rt.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             // Enter는 GameManager가 받는다. 버튼도 Enter에 반응하면 두 번 넘어간다
@@ -489,7 +492,64 @@ public static class PrototypeSceneBuilder
         var next = Confirm(card, out var nextLabel, "");
         foreach (var t in new[] { orderTitle, orderBody, title, body }) { t.color = dark; t.lineSpacing = 1.15f; }
 
+        // 첫 주문 안내 (주문 창이 있던 왼쪽)
+        var tip = Rect("Tutorial", c, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(40, 60), new Vector2(560, 150));
+        Panel(tip, new Color(1f, 0.96f, 0.9f, 0.95f));
+        var tipText = Label("Text", tip, font, "", 34, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-30, -20));
+
+        // 시작 화면
+        var titlePanel = Rect("TitlePanel", c, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(110, 40), new Vector2(860, 560));
+        var logo = Label("Logo", titlePanel, font, "국물 배달\n대작전", 168, TextAnchor.UpperLeft, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        logo.lineSpacing = 0.95f;
+        logo.color = new Color(1f, 0.95f, 0.86f);
+        var logoLine = logo.gameObject.AddComponent<Outline>();
+        logoLine.effectColor = new Color(0.55f, 0.16f, 0.1f);
+        logoLine.effectDistance = new Vector2(5f, -5f);
+        var logoShadow = logo.gameObject.AddComponent<Shadow>();
+        logoShadow.effectColor = new Color(0.2f, 0.06f, 0.12f, 0.6f);
+        logoShadow.effectDistance = new Vector2(0f, -14f);
+        Readable(Label("Tagline", titlePanel, font, "식기 전에, 쏟기 전에!", 46, TextAnchor.LowerLeft, Vector2.zero, new Vector2(1, 0), new Vector2(8, 122), new Vector2(0, 60)));
+        var start = Confirm(titlePanel, out _, "배달 시작! (Enter)", 0f);
+        var startRect = (RectTransform)start.transform;
+        startRect.anchorMin = startRect.anchorMax = startRect.pivot = Vector2.zero;
+        startRect.anchoredPosition = new Vector2(8, 10);
+
+        // 일시정지
+        var pausePanel = Rect("PausePanel", c, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        pausePanel.gameObject.AddComponent<Image>().color = new Color(0.12f, 0.05f, 0.12f, 0.55f);
+        var pauseCard = Rect("Card", pausePanel, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560, 690));
+        Panel(pauseCard, new Color(1f, 0.96f, 0.9f));
+        var pauseTitle = Label("Title", pauseCard, font, "잠깐 쉬기", 60, TextAnchor.MiddleCenter, new Vector2(0, 1), new Vector2(1, 1), new Vector2(0, -28), new Vector2(0, 90));
+
         var gm = new GameObject("GameManager").AddComponent<GameManager>();
+        var sound = AudioBuilder.Build(gm);
+        var pause = gm.gameObject.AddComponent<PauseMenu>();
+        pause.gm = gm;
+        pause.sound = sound;
+        pause.panel = pausePanel.gameObject;
+        pause.resume = Confirm(pauseCard, out _, "계속하기 (Esc)", 460f);
+        pause.retry = Confirm(pauseCard, out _, "이 주문 다시", 358f);
+        pause.title = Confirm(pauseCard, out _, "처음 화면으로", 256f);
+        pause.music = Confirm(pauseCard, out pause.musicLabel, "", 142f, true);
+        pause.effects = Confirm(pauseCard, out pause.effectsLabel, "", 40f, true);
+        var tutorial = gm.gameObject.AddComponent<Tutorial>();
+        tutorial.gm = gm;
+        tutorial.panel = tip.gameObject;
+        tutorial.text = tipText;
+        tutorial.bumps = System.Array.FindAll(Object.FindObjectsByType<Transform>(FindObjectsSortMode.None), t => t.name == "Bump");
+        foreach (var t in new[] { tipText, pauseTitle }) { t.color = dark; t.lineSpacing = 1.15f; }
+        tip.gameObject.SetActive(false);
+        pausePanel.gameObject.SetActive(false);
+
+        var titleCam = new GameObject("Title Camera");
+        var titleLens = titleCam.AddComponent<CinemachineCamera>();
+        titleLens.Priority = 10;
+        titleLens.Lens.FieldOfView = 46f;
+        titleLens.Lens.FarClipPlane = 400f;
+        titleCam.AddComponent<TitleCamera>().bike = bike.transform;
+        gm.titleOnly = new[] { titlePanel.gameObject, titleCam };
+        gm.playHud = play.gameObject;
+        gm.startButton = start;
         gm.bike = bike.GetComponent<BikeController>();
         gm.soup = bike.GetComponent<SoupTank>();
         gm.soupVisual = bike.GetComponentInChildren<SoupVisual>();
