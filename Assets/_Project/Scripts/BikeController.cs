@@ -24,6 +24,9 @@ namespace Gukmul
         /// <summary>살살 몰기 (Shift). 패드는 트리거와 스틱으로 세기를 직접 조절한다.</summary>
         [System.NonSerialized] public bool gentle;
 
+        /// <summary>젖은 길: 덜 잡히고 늦게 선다.</summary>
+        [System.NonSerialized] public bool wet;
+
         public float ForwardSpeed { get; private set; }
         /// <summary>오토바이가 내서 실제로 속도가 바뀐 만큼의 앞뒤 가속도 (m/s², 감속은 음수). 벽에 막혀 있으면 0</summary>
         public float LongAccel { get; private set; }
@@ -119,7 +122,7 @@ namespace Gukmul
             rb.AddForce(fwd * a, ForceMode.Acceleration);
 
             // 옆 미끄러짐을 잡아 바퀴가 굴러가는 방향으로 달리게 한다
-            rb.AddForce(-right * (Vector3.Dot(v, right) * tuning.lateralGrip), ForceMode.Acceleration);
+            rb.AddForce(-right * (Vector3.Dot(v, right) * tuning.lateralGrip * (wet ? tuning.wetGrip : 1f)), ForceMode.Acceleration);
 
             float grip = tuning.steerBySpeed.Evaluate(Mathf.Abs(speed) / tuning.maxSpeed);
             float yawRate = steerSmoothed * tuning.turnRate * Mathf.Deg2Rad * grip * (speed < 0f ? -1f : 1f);
@@ -151,13 +154,14 @@ namespace Gukmul
 
         float LongitudinalAccel(float speed)
         {
+            float brake = tuning.brakeDeceleration * (wet ? tuning.wetBrake : 1f);
             if (throttleSmoothed > 0.01f)
                 return speed < -0.5f
-                    ? tuning.brakeDeceleration * throttleSmoothed                      // 후진 중 앞으로 = 브레이크
+                    ? brake * throttleSmoothed                      // 후진 중 앞으로 = 브레이크
                     : tuning.acceleration * throttleSmoothed * Mathf.Clamp01(1f - speed / tuning.maxSpeed);
             if (throttleSmoothed < -0.01f)
                 return speed > 0.5f
-                    ? tuning.brakeDeceleration * throttleSmoothed                      // 전진 중 뒤로 = 브레이크
+                    ? brake * throttleSmoothed                      // 전진 중 뒤로 = 브레이크
                     : tuning.reverseAcceleration * throttleSmoothed * Mathf.Clamp01(1f + speed / tuning.reverseMaxSpeed);
             return -speed * tuning.coastDrag;
         }

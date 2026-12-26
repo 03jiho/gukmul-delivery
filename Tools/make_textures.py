@@ -152,3 +152,20 @@ for name, (word, bg, ink) in SIGNS.items():
     d.rounded_rectangle((26, 26, 998, 486), 40, outline=ink, width=12)
     for i, syl in enumerate(word): syllable(d, syl, 150 + i * 400, 110, 300, 38, ink)
     im.resize((256, 128), Image.LANCZOS).save(f"{OUT}sign_{name}.png")
+
+# ---- 젖은 길: 색은 반사 세기, 알파는 매끄러움. 물웅덩이는 거울처럼, 나머지는 축축하게 ----
+random.seed(11)
+size = 256; puddle = [0.0] * (size * size)
+for cells, weight in ((4, .6), (9, .4)):   # 이어 붙여도 티가 안 나게 격자를 되감는다
+    g = [[random.random() for _ in range(cells)] for _ in range(cells)]
+    for y in range(size):
+        for x in range(size):
+            u, v = x * cells / size, y * cells / size
+            i, j, a, b = int(u), int(v), u % 1, v % 1
+            a, b = a * a * (3 - 2 * a), b * b * (3 - 2 * b)
+            i2, j2 = (i + 1) % cells, (j + 1) % cells
+            puddle[y * size + x] += weight * ((g[j][i] * (1 - a) + g[j][i2] * a) * (1 - b) + (g[j2][i] * (1 - a) + g[j2][i2] * a) * b)
+im = Image.new("RGBA", (size, size))
+wet = [min(1, max(0, (p - .47) / .12)) for p in puddle]
+im.putdata([(int(80 + 95 * w),) * 3 + (int(150 + 95 * w),) for w in wet])
+im.save(OUT + "wet.png")

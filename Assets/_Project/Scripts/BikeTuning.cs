@@ -35,6 +35,12 @@ namespace Gukmul
         [Tooltip("옆으로 미끄러지는 것을 잡아주는 힘 (1/s)")]
         public float lateralGrip = 10f;
 
+        [Header("빗길 (마른 길 대비 배율)")]
+        [Tooltip("낮을수록 커브에서 옆으로 미끄러진다")]
+        [Range(0.05f, 1f)] public float wetGrip = 0.25f;
+        [Tooltip("낮을수록 늦게 선다")]
+        [Range(0.1f, 1f)] public float wetBrake = 0.8f;
+
         [Header("서스펜션 (바퀴 스프링)")]
         [Tooltip("출렁임 빠르기 (Hz). 높을수록 단단하다")]
         public float suspensionFrequency = 3f;
