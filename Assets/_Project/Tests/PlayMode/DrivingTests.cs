@@ -186,6 +186,12 @@ public class TownTests : DrivingTests
         yield return new WaitForSeconds(2.5f);
         Assert.Greater(gm.soup.LostBy(SpillCause.Crash), 5f, "차에 부딪히면 쏟아져야 함");
         Assert.Less(bike.transform.position.z, car.bounds.center.z, "차를 뚫고 지나가면 안 됨");
+
+        // 막힌 채로 계속 가속해도 움직이지 않으니 쏟아지면 안 된다
+        float before = gm.soup.Amount;
+        yield return new WaitForSeconds(3f);
+        Assert.Less(Mathf.Abs(bike.ForwardSpeed), 1f, "차에 막혀 있어야 함");
+        Assert.AreEqual(before, gm.soup.Amount, 1f, "막혀서 서 있는데 국물이 줄면 안 됨");
     }
 
     [UnityTest]

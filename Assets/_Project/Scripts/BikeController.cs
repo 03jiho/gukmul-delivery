@@ -25,7 +25,7 @@ namespace Gukmul
         [System.NonSerialized] public bool gentle;
 
         public float ForwardSpeed { get; private set; }
-        /// <summary>이번 물리 프레임에 오토바이가 낸 앞뒤 가속도 (m/s², 감속은 음수)</summary>
+        /// <summary>오토바이가 내서 실제로 속도가 바뀐 만큼의 앞뒤 가속도 (m/s², 감속은 음수). 벽에 막혀 있으면 0</summary>
         public float LongAccel { get; private set; }
         /// <summary>커브로 생긴 옆 가속도 (m/s²)</summary>
         public float LatAccel { get; private set; }
@@ -108,13 +108,14 @@ namespace Gukmul
             Vector3 fwd = transform.forward, right = transform.right;
             Vector3 v = rb.linearVelocity;
             float speed = Vector3.Dot(v, fwd);
+            float gained = (speed - ForwardSpeed) / dt;
             ForwardSpeed = speed;
             LongAccel = 0f;
             LatAccel = 0f;
             if (!Grounded) return;
 
             float a = LongitudinalAccel(speed);
-            LongAccel = a;
+            LongAccel = Mathf.Clamp(gained, Mathf.Min(0f, a), Mathf.Max(0f, a));
             rb.AddForce(fwd * a, ForceMode.Acceleration);
 
             // 옆 미끄러짐을 잡아 바퀴가 굴러가는 방향으로 달리게 한다
