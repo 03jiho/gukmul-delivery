@@ -31,6 +31,12 @@
     #full { position: absolute; right: 12px; top: 50%; width: 40px; height: 40px; border: 0; border-radius: 10px; background: #2b1426a0; cursor: pointer; }
     #full:hover, #full:focus-visible { background: #ff8029; }
     :fullscreen #full { display: none; }
+    #gpu { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: #2b1426b0; }
+    #gpu > div { max-width: 560px; padding: 28px 32px; border-radius: 20px; background: #fff5e8; color: #40291f; line-height: 1.6; }
+    #gpu h2 { margin: 0 0 8px; font-size: 24px; }
+    #gpu ol { margin: 12px 0 20px; padding-left: 22px; }
+    #gpu code { padding: 1px 6px; border-radius: 6px; background: #f0dcc6; user-select: all; }
+    #anyway { padding: 10px 22px; border: 0; border-radius: 12px; background: #9e7361; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -51,6 +57,18 @@
       <p id="progress" role="status">국물 끓이는 중 0%</p>
       <p id="touch">이 게임은 키보드가 필요해요. 컴퓨터에서 열어 주세요!</p>
     </div>
+    <div id="gpu" role="dialog" aria-labelledby="gpu-title" hidden>
+      <div>
+        <h2 id="gpu-title">브라우저의 그래픽 가속이 꺼져 있어요</h2>
+        <p>이대로 하면 화면이 많이 끊기고 흐려요. 크롬과 엣지는 이렇게 켤 수 있어요.</p>
+        <ol>
+          <li>주소창에 <code>chrome://settings/system</code>을 넣고 엽니다. (엣지는 <code>edge://settings/system</code>)</li>
+          <li><b>가능한 경우 그래픽 가속 사용</b>을 켭니다.</li>
+          <li><b>다시 시작</b>을 누르고 게임을 다시 엽니다.</li>
+        </ol>
+        <button id="anyway">그냥 할래요</button>
+      </div>
+    </div>
     <div id="message" role="alert" hidden></div>
   </div>
   <script>
@@ -59,8 +77,48 @@
 
     function fail(text) { $("message").textContent = text; $("message").hidden = false; }
 
-    // 화면은 창에 꽉 채우되 실제로 그리는 크기는 1280x800 정도까지만. 내장 그래픽에서도 끊기지 않게 한다
-    const ratio = () => Math.min(window.devicePixelRatio || 1, Math.sqrt(1280 * 800 / (innerWidth * innerHeight)));
+    // 그래픽 가속이 꺼진 브라우저는 CPU로 그려서 심하게 끊긴다. 게임이 고칠 수 없으니 켜는 방법을 알려준다
+    function drawsWithCpu() {
+      const open = options => document.createElement("canvas").getContext("webgl2", options);
+      const gl = open();
+      if (!gl) return false;   // 아예 못 여는 경우는 아래 fail()이 알린다
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "";
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return /swiftshader|llvmpipe|basic render|software/i.test(name) || !open({ failIfMajorPerformanceCaveat: true });
+    }
+    const slow = drawsWithCpu();
+
+    // 원래 해상도로 시작하고(1920x1080까지), 끊기는 컴퓨터에서만 그리는 크기를 줄인다
+    let quality = slow ? 0.5 : 1;
+    const ratio = () => quality * Math.min(window.devicePixelRatio || 1, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight)));
+
+    function adaptQuality(apply) {
+      let last = 0, sum = 0, count = 0, before = null, slowTurns = 0, failures = 0;
+      function frame(now) {
+        const ms = now - last;
+        last = now;
+        if (ms < 250) { sum += ms; count++; }        // 다른 탭에 다녀온 시간은 빼고 잰다
+        if (count === 120) {
+          const mean = sum / count;
+          sum = count = 0;
+          if (before && mean > before.mean * 0.93) {  // 줄여도 빨라지지 않으면 해상도 탓이 아니다. 되돌린다
+            quality = before.quality;
+            apply();
+            if (++failures === 3) return;
+          }
+          before = null;
+          slowTurns = mean > 21 ? slowTurns + 1 : 0;  // 초당 48장보다 느린 것이 이어질 때만
+          if (slowTurns >= 2 && quality > 0.55) {
+            before = { mean, quality };
+            quality = Math.max(0.55, quality * 0.8);
+            apply();
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+      setTimeout(() => requestAnimationFrame(frame), 3000);   // 막 열렸을 때 잠깐 느린 것은 세지 않는다
+    }
 
     const config = {
       arguments: [],
@@ -76,6 +134,9 @@
       showBanner: (msg, type) => type === "error" ? fail("게임을 여는 중 문제가 생겼어요. " + msg) : console.warn(msg),
     };
 
+    $("gpu").hidden = !slow;
+    $("anyway").onclick = () => { $("gpu").hidden = true; canvas.focus(); };
+
     const script = document.createElement("script");
     script.src = "Build/{{{ LOADER_FILENAME }}}";
     script.onerror = () => fail("게임 파일을 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.");
@@ -87,8 +148,10 @@
       $("full").hidden = false;
       // 단추에 초점이 남으면 Enter가 다시 눌리므로 게임으로 돌려준다
       $("full").onclick = () => { unity.SetFullscreen(1); canvas.focus(); };
-      addEventListener("resize", () => { unity.Module.devicePixelRatio = ratio(); });
-      canvas.focus();
+      const apply = () => { unity.Module.devicePixelRatio = ratio(); };
+      addEventListener("resize", apply);
+      if (!slow) adaptQuality(apply);
+      if ($("gpu").hidden) canvas.focus();
     }).catch(e => fail("게임을 열지 못했어요. 최신 크롬, 엣지, 파이어폭스에서 다시 열어 주세요. " + e));
     document.body.appendChild(script);
   </script>
