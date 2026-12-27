@@ -78,19 +78,21 @@
     function fail(text) { $("message").textContent = text; $("message").hidden = false; }
 
     // 그래픽 가속이 꺼진 브라우저는 CPU로 그려서 심하게 끊긴다. 게임이 고칠 수 없으니 켜는 방법을 알려준다
+    let builtIn = false;   // 노트북 내장 그래픽
     function drawsWithCpu() {
       const open = options => document.createElement("canvas").getContext("webgl2", options);
       const gl = open();
       if (!gl) return false;   // 아예 못 여는 경우는 아래 fail()이 알린다
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       const name = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "";
+      builtIn = /intel|radeon(\(tm\)| \(tm\))? graphics|adreno|mali/i.test(name) && !/arc/i.test(name);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
       return /swiftshader|llvmpipe|basic render|software/i.test(name) || !open({ failIfMajorPerformanceCaveat: true });
     }
     const slow = drawsWithCpu();
 
     // 글자는 항상 화면 해상도로 그린다. 3D 장면은 1920x1080까지, 끊기는 컴퓨터에서는 더 작게 그린다
-    let quality = slow ? 0.5 : 1;
+    let quality = slow ? 0.5 : builtIn ? 0.75 : 1;   // 내장 그래픽은 처음부터 조금 줄여 부드럽게 시작한다
     const sceneScale = () => quality * Math.min(1, Math.sqrt(1920 * 1080 / (innerWidth * innerHeight)) / (window.devicePixelRatio || 1));
 
     function adaptQuality(apply) {
@@ -122,13 +124,13 @@
 
     const config = {
       arguments: [],
-      dataUrl: "Build/5112b2aefb33bcfca5bc6614b0e77aca.data.unityweb",
+      dataUrl: "Build/4fa3cda6ed53ac80a4a59205d07433ce.data.unityweb",
       frameworkUrl: "Build/d25ba467e7a56ff6ad92506c6c01d2e2.framework.js.unityweb",
-      codeUrl: "Build/ef0131fc9861b66896a0a867424ac36a.wasm.unityweb",
+      codeUrl: "Build/7658ca72ad07863f23c60937eb0188e2.wasm.unityweb",
       streamingAssetsUrl: "StreamingAssets",
       companyName: "DefaultCompany",
       productName: "국물 배달 대작전",
-      productVersion: "1.0.0",
+      productVersion: "2.0.0",
       fullscreenElementID: "game",
       showBanner: (msg, type) => type === "error" ? fail("게임을 여는 중 문제가 생겼어요. " + msg) : console.warn(msg),
     };
@@ -137,7 +139,7 @@
     $("anyway").onclick = () => { $("gpu").hidden = true; canvas.focus(); };
 
     const script = document.createElement("script");
-    script.src = "Build/25a14409ae55e7b1f81845dfea84d249.loader.js";
+    script.src = "Build/ffe3211e37c85ac1acb4f8d560a2d6b1.loader.js";
     script.onerror = () => fail("게임 파일을 받지 못했어요. 인터넷을 확인하고 새로고침해 주세요.");
     script.onload = () => createUnityInstance(canvas, config, p => {
       $("soup").setAttribute("y", 135 - 68 * p);
