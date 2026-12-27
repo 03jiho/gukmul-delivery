@@ -12,6 +12,8 @@ namespace Gukmul
         public SoupTuning tuning;
         [Tooltip("끄면 국물이 줄지 않는다 (결과 화면 이후)")]
         public bool draining = true;
+        /// <summary>냄비 뚜껑을 정비하면 줄어드는 비율 (1 = 처음 상태)</summary>
+        [System.NonSerialized] public float lid = 1f;
 
         /// <summary>음식마다 다른 쏟아지는 정도 (1 = 보통)</summary>
         public float Sensitivity { get; private set; } = 1f;
@@ -31,12 +33,13 @@ namespace Gukmul
 
         BikeController bike;
         Rigidbody rb;
-        float prevVerticalSpeed;
+        float prevVerticalSpeed, landing;
 
         void Awake()
         {
             bike = GetComponent<BikeController>();
             rb = GetComponent<Rigidbody>();
+            bike.Landed += air => { if (air > 0.3f) landing = 0.5f; };
             Refill(1f);
         }
 
@@ -60,7 +63,8 @@ namespace Gukmul
             SpillAt(SpillCause.Accel, bike.LongAccel, dt);
             SpillAt(SpillCause.Brake, bike.LongAccel, dt);
             SpillAt(SpillCause.Turn, bike.LatAccel, dt);
-            SpillAt(SpillCause.Bump, VerticalAccel, dt);
+            landing = bike.OnRamp ? 0.3f : landing - dt;   // 점프대는 타라고 있는 것이라 덜 쏟아진다
+            Spill(SpillCause.Bump, tuning.LossRate(SpillCause.Bump, VerticalAccel) * dt * (landing > 0f ? tuning.landingLoss : 1f));
         }
 
         void OnCollisionEnter(Collision collision)
@@ -76,7 +80,7 @@ namespace Gukmul
 
         void Spill(SpillCause cause, float amount)
         {
-            amount = Mathf.Min(amount * Sensitivity, Amount);
+            amount = Mathf.Min(amount * Sensitivity * lid, Amount);
             if (!draining || amount <= 0f) return;
             Amount -= amount;
             lost[(int)cause] += amount;

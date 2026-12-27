@@ -34,22 +34,31 @@ public class SoupTuningTests
     }
 
     [Test]
-    public void Score_RewardsSoupAndSpeed()
-    {
-        Assert.AreEqual(Mathf.RoundToInt(100 * t.soupPoints + 30f * t.timePoints), t.Score(100f, 30f));
-        Assert.AreEqual(Mathf.RoundToInt(50 * t.soupPoints), t.Score(50f, -5f), "늦으면 시간 보너스 0, 음수 없음");
-        Assert.Greater(t.Score(80f, 40f), t.Score(80f, 20f));
-    }
-
-    [Test]
-    public void Stars_NeedBothSoupAndTime()
+    public void Tips_AndStars_RewardSoupAndWarmth()
     {
         Assert.AreEqual(5, t.Stars(1f, 1f));
         Assert.AreEqual(1, t.Stars(0.05f, 0f), "도착만 하면 최소 1개");
-        Assert.Less(t.Stars(1f, 0f), 5, "안 쏟아도 아슬아슬하게 도착하면 만점은 아니다");
-        Assert.Less(t.Stars(1f, 1f, 2), 5, "신호를 어기면 만점이 아니다");
+        Assert.Less(t.Stars(1f, 0f), 5, "안 쏟아도 다 식으면 만점은 아니다");
         Assert.Less(t.Stars(0.4f, 1f), 4, "빨라도 많이 쏟으면 별이 적다");
         for (float s = 0f; s < 1f; s += 0.1f)
             Assert.GreaterOrEqual(t.Stars(s + 0.1f, 0.3f), t.Stars(s, 0.3f), "국물이 많을수록 별이 줄지 않는다");
+        Assert.AreEqual(0, t.Tip(5000, 1));
+        for (int n = 2; n <= 5; n++) Assert.Greater(t.Tip(5000, n), t.Tip(5000, n - 1));
+    }
+
+    [Test]
+    public void Routes_FollowStreets_AndPickTheShortest()
+    {
+        // 같은 길 위는 곧장
+        Assert.AreEqual(1, Streets.Route(new Vector3(2, 0, 10), new Vector3(-2, 0, 150)).Count);
+        // 골목(z=40)으로 가로지르는 것이 큰길로 돌아가는 것보다 짧다
+        Vector3 a = new(2, 0, 34), b = new(57, 0, 50);
+        var route = Streets.Route(a, b);
+        Assert.AreEqual(new Vector3(0, 0, 40), route[0]);
+        Assert.AreEqual(new Vector3(60, 0, 40), route[1]);
+        Assert.AreEqual(b, route[^1]);
+        Assert.Less(Streets.Length(a, b), 90f);
+        Assert.AreEqual(3, GameManager.DayStars(1f));
+        Assert.AreEqual(5, GameManager.DayStars(2f));
     }
 }

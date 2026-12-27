@@ -5,7 +5,7 @@ using UnityEngine;
 /// <summary>소리 파일을 웹에 맞게 가져와서 GameAudio에 연결한다.</summary>
 static class AudioBuilder
 {
-    const string Dir = PrototypeSceneBuilder.Root + "/Audio/";
+    const string Dir = GameplayBuilder.Root + "/Audio/";
 
     internal static GameAudio Build(GameManager gm)
     {

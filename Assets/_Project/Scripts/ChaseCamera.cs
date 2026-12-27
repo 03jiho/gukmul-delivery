@@ -16,6 +16,8 @@ namespace Gukmul
         public Vector3 slowOffset = new Vector3(0f, 3.8f, -4.8f);
         public Vector3 fastOffset = new Vector3(0f, 3.7f, -4.6f);
         public float slowFov = 54f, fastFov = 66f;
+        [Tooltip("부스터를 쓸 때 더 넓어지는 화각")]
+        public float boostFov = 13f;
         [Tooltip("속도 변화를 따라가는 빠르기 (1/s)")]
         public float response = 2.5f;
 
@@ -30,7 +32,7 @@ namespace Gukmul
         CinemachineCamera cam;
         CinemachineFollow follow;
         CinemachineImpulseSource impulse;
-        float speed01, corner, bumpCooldown;
+        float speed01, corner, bumpCooldown, kick;
 
         void Awake()
         {
@@ -42,12 +44,17 @@ namespace Gukmul
         /// <summary>오토바이가 순간 이동했을 때 따라가는 과정 없이 바로 뒤로 간다.</summary>
         public void Snap()
         {
-            speed01 = corner = 0f;
+            speed01 = corner = kick = 0f;
             cam.PreviousStateIsValid = false;
         }
 
-        void OnEnable() => soup.Crashed += OnCrashed;
-        void OnDisable() => soup.Crashed -= OnCrashed;
+        void OnEnable() { soup.Crashed += OnCrashed; bike.Landed += OnLanded; }
+        void OnDisable() { soup.Crashed -= OnCrashed; bike.Landed -= OnLanded; }
+
+        void OnLanded(float air)
+        {
+            if (air > 0.35f) Shake(Vector3.down * Mathf.Min(air * 0.3f, 0.35f));
+        }
 
         void OnCrashed(float deltaV)
         {
@@ -74,7 +81,8 @@ namespace Gukmul
             float k = 1f - Mathf.Exp(-response * Time.deltaTime);
             speed01 = Mathf.Lerp(speed01, Mathf.Clamp01(bike.ForwardSpeed / bike.tuning.maxSpeed), k);
             corner = Mathf.Lerp(corner, Mathf.Clamp(bike.LatAccel / 10f, -1f, 1f), k);
-            cam.Lens.FieldOfView = Mathf.Lerp(slowFov, fastFov, speed01);
+            kick = Mathf.Lerp(kick, bike.Boosting ? 1f : 0f, 1f - Mathf.Exp(-5f * Time.deltaTime));
+            cam.Lens.FieldOfView = Mathf.Lerp(slowFov, fastFov, speed01) + kick * boostFov;
             follow.FollowOffset = Vector3.Lerp(slowOffset, fastOffset, speed01);
             lookPoint.localPosition = new Vector3(corner * cornerLook, 1.2f, Mathf.Lerp(slowLookAhead, fastLookAhead, speed01));
         }

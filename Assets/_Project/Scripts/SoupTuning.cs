@@ -4,7 +4,7 @@ namespace Gukmul
 {
     public enum SpillCause { Accel, Brake, Turn, Bump, Crash }
 
-    /// <summary>국물이 쏟아지는 규칙과 점수 계산. 값은 Inspector에서 조정한다 (플레이 중 변경도 즉시 반영).</summary>
+    /// <summary>국물이 쏟아지는 규칙과 별점, 돈 계산. 값은 Inspector에서 조정한다 (플레이 중 변경도 즉시 반영).</summary>
     [CreateAssetMenu(menuName = "국물배달/Soup Tuning", fileName = "SoupTuning")]
     public class SoupTuning : ScriptableObject
     {
@@ -13,47 +13,47 @@ namespace Gukmul
         public float startAmount = 100f;
 
         [Header("급가속 (m/s², 지속 손실)")]
-        public float accelThreshold = 6f;
+        public float accelThreshold = 9f;
         [Tooltip("임계값을 1 m/s² 넘을 때 초당 줄어드는 양")]
-        public float accelLoss = 4f;
+        public float accelLoss = 2f;
 
         [Header("급정거 (m/s², 지속 손실)")]
-        public float brakeThreshold = 9f;
+        public float brakeThreshold = 10f;
         public float brakeLoss = 2f;
 
         [Header("급커브 (횡가속도 m/s², 지속 손실)")]
-        public float turnThreshold = 7f;
+        public float turnThreshold = 9f;
         public float turnLoss = 1.5f;
 
         [Header("방지턱·착지 (위로 튕기는 가속도 m/s², 지속 손실)")]
         public float bumpThreshold = 8f;
-        public float bumpLoss = 30f;
+        public float bumpLoss = 12f;
+        [Tooltip("점프했다가 내려올 때 곱하는 값. 배달원이 몸으로 받아 준다")]
+        [Range(0f, 1f)] public float landingLoss = 0.2f;
 
         [Header("충돌 (속도 변화 m/s, 1회 손실)")]
         public float crashThreshold = 1.5f;
-        public float crashLoss = 6f;
+        public float crashLoss = 3.5f;
+        [Tooltip("한 번 부딪혀서 잃는 최대량")]
+        public float crashMax = 35f;
 
         [Header("비")]
         [Tooltip("비가 올 때 쏟아지는 양에 곱하는 값")]
         public float rainLoss = 1.2f;
 
-        [Header("점수")]
-        [Tooltip("남은 국물 1당 점수")]
-        public float soupPoints = 10f;
-        [Tooltip("제한시간이 1초 남을 때마다 받는 점수")]
-        public float timePoints = 30f;
-        [Tooltip("신호 위반이나 사람을 놀라게 할 때마다 깎는 점수")]
-        public int violationPoints = 300;
+        [Header("돈 (원)")]
+        [Tooltip("신호 위반이나 사람을 놀라게 할 때마다 내는 벌금")]
+        public int fine = 1000;
+        [Tooltip("별 1~5개일 때 음식값에 더 받는 비율")]
+        public float[] tipByStars = { 0f, 0.1f, 0.25f, 0.5f, 1f };
 
         [Header("별점")]
         [Tooltip("별점에서 국물이 차지하는 비중. 나머지는 시간")]
         [Range(0f, 1f)] public float soupWeight = 0.7f;
-        [Tooltip("제한시간이 이 비율만큼 남으면 시간은 만점")]
-        [Range(0.05f, 1f)] public float fullTimeAt = 0.4f;
-        [Tooltip("신호 위반이나 사람을 놀라게 할 때마다 깎이는 만족도 (0~1)")]
-        [Range(0f, 1f)] public float violationWeight = 0.15f;
+        [Tooltip("따뜻함이 이 비율만큼 남으면 시간은 만점")]
+        [Range(0.05f, 1f)] public float fullTimeAt = 0.45f;
         [Tooltip("별 2, 3, 4, 5개를 받는 만족도 (0~1)")]
-        public float[] starSteps = { 0.4f, 0.58f, 0.74f, 0.88f };
+        public float[] starSteps = { 0.35f, 0.55f, 0.72f, 0.87f };
 
         /// <summary>그 원인으로 1초에 줄어드는 양. 임계값을 넘은 만큼만 센다. 급가속은 +, 급정거는 - 가속도.</summary>
         public float LossRate(SpillCause cause, float accel)
@@ -69,19 +69,18 @@ namespace Gukmul
             }
         }
 
-        public float CrashLoss(float deltaV) => Over(deltaV, crashThreshold) * crashLoss;
+        public float CrashLoss(float deltaV) => Mathf.Min(crashMax, Over(deltaV, crashThreshold) * crashLoss);
 
-        public int Score(float soupLeft, float timeLeft, int violations = 0) => Mathf.Max(0,
-            Mathf.RoundToInt(Mathf.Max(0f, soupLeft) * soupPoints + Mathf.Max(0f, timeLeft) * timePoints) - violations * violationPoints);
-
-        /// <summary>배달에 성공했을 때 별 1~5개. 두 값 모두 0~1 비율.</summary>
-        public int Stars(float soupRatio, float timeLeftRatio, int violations = 0)
+        /// <summary>배달했을 때 별 1~5개. 두 값 모두 0~1 비율.</summary>
+        public int Stars(float soupRatio, float warmth)
         {
-            float happy = soupWeight * soupRatio + (1f - soupWeight) * Mathf.Clamp01(timeLeftRatio / fullTimeAt) - violations * violationWeight;
+            float happy = soupWeight * soupRatio + (1f - soupWeight) * Mathf.Clamp01(warmth / fullTimeAt);
             int n = 1;
             foreach (float step in starSteps) if (happy >= step) n++;
             return n;
         }
+
+        public int Tip(int fare, int stars) => Mathf.RoundToInt(fare * tipByStars[stars - 1] / 100f) * 100;
 
         static float Over(float value, float threshold) => Mathf.Max(0f, value - threshold);
     }

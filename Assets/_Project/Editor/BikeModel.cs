@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
-using static PrototypeSceneBuilder;
+using static GameplayBuilder;
 
 /// <summary>배달 스쿠터와 배달원. 모서리가 둥근 상자와 기본 도형을 조합한다 (Kenney 팩에는 오토바이가 없다).</summary>
 static class BikeModel

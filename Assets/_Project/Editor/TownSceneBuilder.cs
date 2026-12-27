@@ -7,11 +7,11 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using static PrototypeSceneBuilder;
+using static GameplayBuilder;
 
 /// <summary>
 /// 해 질 녘 동네 씬. 남북 도로 3줄(x 0, 60, 120)과 동서 도로 3줄(z 0, 80, 160)이 블록 4개를 나눈다.
-/// 메뉴: 국물배달 > 동네 씬(Town) 다시 만들기. 배치 모드: -executeMethod TownSceneBuilder.BuildAll
+/// 메뉴: 국물배달 > 동네 씬(Town) 다시 만들기. 배치 모드: -executeMethod TownSceneBuilder.Build
 /// </summary>
 public static partial class TownSceneBuilder
 {
@@ -19,7 +19,7 @@ public static partial class TownSceneBuilder
     const string Models = Root + "/Art/Kenney/", Tex = Root + "/Art/Textures/", Mats = Root + "/Art/Materials/";
     const float House = 7f, Shop = 6.5f, Street = 8f, Car = 1.45f;   // Kenney 모델마다 다른 축척을 맞추는 배율
 
-    static Transform town;
+    static Transform town, loose;   // 움직이지 않는 것, 치면 날아가는 것
     static System.Random rng;
 
     [MenuItem("국물배달/동네 씬(Town) 다시 만들기")]
@@ -28,13 +28,6 @@ public static partial class TownSceneBuilder
         if (EditorUtility.DisplayDialog("동네 씬 다시 만들기",
                 TownPath + "를 새로 만들어 덮어씁니다. 씬에서 손으로 바꾼 것은 사라지고, 튜닝·후처리 에셋 값은 그대로 둡니다.", "만들기", "취소"))
             Build();
-    }
-
-    /// <summary>배치 모드용: 같은 코드를 쓰는 두 씬을 함께 만든다.</summary>
-    public static void BuildAll()
-    {
-        PrototypeSceneBuilder.Build();
-        Build();
     }
 
     public static void Build()
@@ -46,7 +39,8 @@ public static partial class TownSceneBuilder
         BuildDusk();
 
         town = new GameObject("Town").transform;
-        var orders = MakeOrders();
+        loose = new GameObject("Loose").transform;
+        var (start, foods, customers) = MakeSites();
         BuildGround();
         BuildObstacles();
         BuildRows();
@@ -54,14 +48,13 @@ public static partial class TownSceneBuilder
         BuildSkyline();
         foreach (var t in town.GetComponentsInChildren<Transform>()) t.gameObject.isStatic = true;
 
-        var (goal, bike, cam) = BuildGameplay(orders);
+        var (bike, cam) = BuildGameplay(start, foods, customers, BuildBeacons);
         BuildLife(bike);
-        DressGoal(goal);
         cam.clearFlags = CameraClearFlags.Skybox;
         cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
 
         EditorSceneManager.SaveScene(scene, TownPath);
-        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(TownPath, true), new EditorBuildSettingsScene(Root + "/Scenes/Prototype.unity", true) };
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(TownPath, true) };
         AssetDatabase.SaveAssets();
         Debug.Log("[TownSceneBuilder] 저장: " + TownPath);
     }
@@ -131,27 +124,54 @@ public static partial class TownSceneBuilder
         return p;
     }
 
-    // ---- 주문 ----
+    // ---- 가게와 손님 ----
 
     static readonly List<(Vector3 at, string sign)> orderShops = new();
     static readonly List<Vector3> keepClear = new();   // 주차된 차나 장애물을 두지 않을 자리
 
-    static Order[] MakeOrders()
+    static (Transform start, Food[] foods, Customer[] customers) MakeSites()
     {
         orderShops.Clear();
-        // 그 주문의 가게에 맞는 간판이 걸리게 한다 (출발하면서 바로 보이는 자리)
-        orderShops.Add((new Vector3(10, 0, 30), "mandu"));
-        orderShops.Add((new Vector3(70, 0, 124), "gukbap"));
-        orderShops.Add((new Vector3(88, 0, -9), "bunsik"));
-        var orders = new[]
-        {
-            MakeOrder("만둣국", "민지네 집", new Vector3(2.2f, 0, 18), 0f, new Vector3(56.5f, 0, 104), 45f, 0.8f, new Color(0.96f, 0.84f, 0.58f)),
-            MakeOrder("국밥", "공원 건너편 집", new Vector3(62.2f, 0, 112), 0f, new Vector3(122.5f, 0, 44), 55f, 1f, new Color(0.93f, 0.42f, 0.12f)),
-            MakeOrder("어묵탕", "골목 끝 할머니 댁", new Vector3(100, 0, 2.2f), 270f, new Vector3(-2.5f, 0, 142), 65f, 1.4f, new Color(0.86f, 0.62f, 0.26f), rain: true),
-        };
         keepClear.Clear();
-        foreach (var o in orders) { keepClear.Add(o.shop.position); keepClear.Add(o.spot.position); }
-        return orders;
+        var root = new GameObject("Sites").transform;
+        // yaw: 사장님이나 손님이 서는 쪽 (인도 쪽)
+        Transform Site(string name, float x, float z, float yaw)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(root, false);
+            t.SetPositionAndRotation(new Vector3(x, 0, z), Quaternion.Euler(0, yaw, 0));
+            keepClear.Add(t.position);
+            return t;
+        }
+        // 그 가게에 맞는 간판이 걸리게 한다
+        Food Shop(string name, string sign, float x, float z, float yaw, int price, float sensitivity, Color color, float fuel = 1f, string note = "")
+        {
+            var t = Site("Shop - " + name, x, z, yaw);
+            orderShops.Add((t.position + t.forward * 7.4f, sign));
+            return new Food { name = name, shop = t, price = price, sensitivity = sensitivity, color = color, fuel = fuel, note = note };
+        }
+        Customer Guest(string name, float x, float z, float yaw) => new Customer { name = name, spot = Site("Customer - " + name, x, z, yaw) };
+
+        var start = Site("Start", 2.2f, 16, 0);
+        var foods = new[]
+        {
+            Shop("만둣국", "mandu", 2.6f, 34, 90, 2500, 0.75f, new Color(0.96f, 0.84f, 0.58f), 1f, "걸쭉해요"),
+            Shop("국밥", "gukbap", 62.6f, 108, 90, 3500, 1f, new Color(0.93f, 0.42f, 0.12f)),
+            Shop("어묵탕", "bunsik", 99, -2.6f, 180, 5500, 1.45f, new Color(0.86f, 0.62f, 0.26f), 1f, "잘 쏟아져요!"),
+            Shop("짬뽕", "bunsik", 2.6f, 132, 90, 4500, 1.2f, new Color(0.88f, 0.2f, 0.08f), 2f, "부스터 2배!"),
+            Shop("닭한마리", "chicken", 90, 157.4f, 180, 4000, 0.9f, new Color(0.98f, 0.88f, 0.62f), 1f, "든든해요"),
+            Shop("떡국", "super", 30, 82.6f, 0, 3500, 0.9f, new Color(0.97f, 0.94f, 0.84f)),
+            Shop("순두부찌개", "gukbap", 26, -2.6f, 180, 5000, 1.3f, new Color(0.95f, 0.32f, 0.14f), 1.5f, "부스터 1.5배"),
+        };
+        var customers = new[]
+        {
+            Guest("민지네 집", 57.4f, 102, 270), Guest("공원 건너편 집", 122.6f, 52, 90), Guest("골목 끝 할머니 댁", -2.6f, 144, 270),
+            Guest("야근하는 사무실", 57.4f, 18, 270), Guest("파란 지붕 집", -2.6f, 64, 270), Guest("쌍둥이네", 122.6f, 104, 90),
+            Guest("만화가 작업실", 57.4f, 62, 270), Guest("새벽반 헬스장", 122.6f, 142, 90), Guest("낚시 아저씨", -2.6f, 100, 270),
+            Guest("재수생 고시원", 24, 162.6f, 0), Guest("택시 기사님", 40, 77.4f, 180), Guest("빵집 사장님", 104, 162.6f, 0),
+            Guest("공원 산책 커플", 82, 40, 0), Guest("신혼부부", 117.4f, 98, 270), Guest("기타 치는 청년", 57.4f, 142, 270),
+        };
+        return (start, foods, customers);
     }
 
     // ---- 바닥과 길 ----
@@ -166,6 +186,9 @@ public static partial class TownSceneBuilder
         for (int iz = 0; iz < 2; iz++)
             yield return (ix, iz, UnityEngine.Rect.MinMaxRect(RoadX[ix] + Building, RoadZ[iz] + Building, RoadX[ix + 1] - Building, RoadZ[iz + 1] - Building));
     }
+
+    /// <summary>골목이나 공원 길이 큰길과 만나는 곳</summary>
+    static bool AtAlley(float z, float distance) => Mathf.Abs(z - 40f) < distance || Mathf.Abs(z - 120f) < distance;
 
     static bool Clear(Vector3 p, float distance) => keepClear.All(k => Vector3.Distance(k, p) > distance);
 
@@ -238,16 +261,69 @@ public static partial class TownSceneBuilder
         foreach (var (x, z) in new[] { (0, 46), (0, 118), (60, 34), (60, 134), (120, 112), (120, 20) }) Bump(town, new Vector3(x, 0, z), 0f, stripes);
         foreach (var (x, z) in new[] { (30, 0), (76, 0), (30, 80), (90, 80), (32, 160), (90, 160) }) Bump(town, new Vector3(x, 0, z), 90f, stripes);
 
-        // 택배 상자와 고깔: 차가 다니지 않는 차선에만 둔다
-        foreach (var (x, z) in new[] { (58.2f, 22f), (58.2f, 50f), (61.8f, 144f), (42f, 78.2f), (24f, 78.2f), (76f, 81.8f), (104f, 81.8f) })
+        // 택배 상자와 고깔: 치면 날아간다. 큰길에서는 차가 다니지 않는 가장자리에만 둔다
+        foreach (var (x, z) in new[] { (56.4f, 26f), (56.4f, 50f), (63.6f, 146f), (44f, 76.4f), (20f, 76.4f), (76f, 83.6f), (104f, 83.6f), (-3.4f, 22f), (-3.4f, 84f), (123.4f, 72f), (16f, 163.4f), (70f, -3.4f) })
         {
-            var c = new GameObject("Crate").AddComponent<BoxCollider>();
-            c.transform.SetParent(town, false);
-            c.transform.localPosition = new Vector3(x, 0.6f, z);
-            c.size = Vector3.one * 1.2f;
-            Place("Cars/box", c.transform, new Vector3(x, 0, z), 0f, 1.2f / 0.71f, Kenney("Cars", 0));
-            Place("Cars/cone", c.transform, new Vector3(x + 0.95f, 0, z - 0.7f), 20f, 1f, Kenney("Cars", 0));
+            SmashBox(x, z);
+            Smash("Cars/cone", "Cone", new Vector3(x, 0, z + 1.4f), 1f);
+            Smash("Cars/cone", "Cone", new Vector3(x, 0, z - 1.4f), 1f);
         }
+        // 골목에는 쌓인 상자, 가운데에는 점프대
+        foreach (var (x, z) in new[] { (30f, 40f), (30f, 120f), (90f, 120f) })
+        {
+            Ramp(new Vector3(x, 0, z), 90f, stripes);
+            foreach (int side in new[] { -1, 1 })
+            {
+                SmashBox(x + side * 13f, z + side * 2.3f);
+                SmashBox(x + side * 14.3f, z + side * 2.1f);
+                SmashBox(x + side * 13.6f, z + side * 2.2f, 1.2f);
+            }
+        }
+        Ramp(new Vector3(90, 0, 24), 0f, stripes);
+        Ramp(new Vector3(90, 0, 57), 0f, stripes);
+    }
+
+    static void SmashBox(float x, float z, float y = 0f) => Smash("Cars/box", "Crate", new Vector3(x, y, z), 1.2f / 0.71f);
+
+    static void Smash(string model, string name, Vector3 at, float scale)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(loose, false);
+        go.transform.localPosition = at;
+        var m = Place(model, go.transform, at, rng.Next(30) - 15, scale, Kenney("Cars", 0));
+        Bounds b = BoundsOf(m);
+        var box = go.AddComponent<BoxCollider>();
+        box.center = b.center - at;
+        box.size = b.size * 0.94f;
+        var rb = go.AddComponent<Rigidbody>();
+        rb.mass = 1.5f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        go.AddComponent<Smashable>();
+        SetLayer(go.transform, Smashable.Layer);
+    }
+
+    /// <summary>양쪽에서 탈 수 있는 점프대: 세모 기둥 하나.</summary>
+    static void Ramp(Vector3 at, float yaw, Material m)
+    {
+        const float w = 2.1f, l = 4.6f, h = 0.92f;
+        var go = new GameObject("Ramp", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+        go.transform.SetParent(town, false);
+        go.transform.SetPositionAndRotation(at, Quaternion.Euler(0, yaw, 0));
+        Vector3 a = new(-w, 0, -l), b = new(w, 0, -l), c = new(-w, h, 0), d = new(w, h, 0), e = new(-w, 0, l), f = new(w, 0, l);
+        // 면마다 꼭짓점을 따로 둬서 각지게 보인다
+        var v = new[] { a, c, d, b, c, e, f, d, a, e, c, b, d, f };
+        var mesh = new Mesh
+        {
+            name = "Ramp", vertices = v,
+            uv = v.Select(p => new Vector2(p.x / 2f, p.z / 1.4f)).ToArray(),
+            triangles = new[] { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 11, 12, 13 },
+        };
+        mesh.RecalculateNormals();
+        go.GetComponent<MeshFilter>().sharedMesh = mesh;
+        go.GetComponent<Renderer>().sharedMaterial = m;
+        var hit = go.GetComponent<MeshCollider>();
+        hit.sharedMesh = mesh;
+        hit.convex = true;
     }
 
     static void Wall(Vector3 at, Vector3 size)
@@ -286,21 +362,27 @@ public static partial class TownSceneBuilder
     {
         foreach (var (ix, iz, a) in Blocks())
         {
-            var solid = new GameObject("BlockCollider").AddComponent<BoxCollider>();
-            solid.transform.SetParent(town, false);
-            bool park = ix == 1 && iz == 0;
-            solid.transform.localPosition = new Vector3(a.center.x, park ? 0.6f : 2f, a.center.y);
-            solid.size = new Vector3(a.width, park ? 1.2f : 4f, a.height);
-            if (park) { BuildPark(a); continue; }
-
-            // 앞면을 충돌 상자에 맞춘다. 서쪽 면은 가게 거리, 나머지는 집
+            if (ix == 1 && iz == 0) { BuildPark(a); continue; }
+            // 블록 가운데를 가로지르는 시장 골목. 건물은 골목 남쪽과 북쪽 두 덩어리로 나뉜다
+            float mid = a.center.y;
+            foreach (int side in new[] { -1, 1 })
+            {
+                float z0 = side < 0 ? a.yMin : mid + AlleyHalf, z1b = side < 0 ? mid - AlleyHalf : a.yMax, depth = z1b - z0, zc = (z0 + z1b) / 2f;
+                var solid = new GameObject("BlockCollider").AddComponent<BoxCollider>();
+                solid.transform.SetParent(town, false);
+                solid.transform.localPosition = new Vector3(a.center.x, 2f, zc);
+                solid.size = new Vector3(a.width, 4f, depth);
+                // 앞면을 충돌 상자에 맞춘다. 서쪽 면은 가게 거리, 나머지는 집
+                Row(Shops, Shop, new Vector3(a.xMin + 0.1f, 0, z0), Vector3.forward, depth, Vector3.left, true);
+                Row(Houses, House, new Vector3(a.xMax - 0.1f, 0, z0), Vector3.forward, depth, Vector3.right, false);
+                Row(Shops, Shop, new Vector3(a.xMin + 9.5f, 0, mid + side * (AlleyHalf + 0.1f)), Vector3.right, a.width - 18.5f, Vector3.back * side, true);
+                // 건물 틈으로 보이는 안쪽
+                Part(PrimitiveType.Cube, "Backyard", town, new Vector3(a.center.x, 1.4f, zc), new Vector3(a.width - 3, 2.8f, depth - 3), Mat("WallCap", new Color(0.62f, 0.40f, 0.36f)));
+            }
             string[] north = ix == 1 ? Shops : Houses;
-            Row(Shops, Shop, new Vector3(a.xMin + 0.1f, 0, a.yMin), Vector3.forward, a.height, Vector3.left, true);
-            Row(Houses, House, new Vector3(a.xMax - 0.1f, 0, a.yMin), Vector3.forward, a.height, Vector3.right, false);
             Row(north, north == Shops ? Shop : House, new Vector3(a.xMin + 9.5f, 0, a.yMax - 0.1f), Vector3.right, a.width - 18.5f, Vector3.forward, ix == 1);
             Row(Shops, Shop, new Vector3(a.xMin + 9.5f, 0, a.yMin + 0.1f), Vector3.right, a.width - 18.5f, Vector3.back, true);
-            // 건물 틈으로 보이는 안쪽
-            Part(PrimitiveType.Cube, "Backyard", town, new Vector3(a.center.x, 1.4f, a.center.y), new Vector3(a.width - 14, 2.8f, a.height - 14), Mat("WallCap", new Color(0.62f, 0.40f, 0.36f)));
+            Lanterns(a.xMin, a.xMax, mid);
         }
         // 담장 너머: 앞줄과, 집 사이가 비어 보이지 않게 뒷줄
         float x1 = RoadX[2], z1 = RoadZ[2];
@@ -313,24 +395,59 @@ public static partial class TownSceneBuilder
         Row(Houses, House, new Vector3(x1 + 20, 0, -14), Vector3.forward, z1 + 28, Vector3.left, false);
     }
 
-    /// <summary>산울타리로 두른 공원.</summary>
+    const float AlleyHalf = 3.8f;
+
+    /// <summary>골목 위를 지그재그로 건너는 전구 줄. 전구는 그림 한 장씩이라 가볍다.</summary>
+    static void Lanterns(float x0, float x1, float z)
+    {
+        var bulb = BikeModel.Glow("Lantern", new Color(1f, 0.42f, 0.12f), 2.6f);
+        Vector3 prev = new Vector3(x0 + 1f, 5.2f, z - AlleyHalf);
+        int side = 1;
+        for (float x = x0 + 7.5f; x <= x1 - 0.5f; x += 6.5f, side = -side)
+        {
+            var next = new Vector3(x, 5.2f, z + side * AlleyHalf);
+            Wire(prev, next, 0.5f);
+            for (int i = 1; i < 5; i++)
+            {
+                float t = i / 5f;
+                Part(PrimitiveType.Sphere, "Bulb", town, Vector3.Lerp(prev, next, t) + Vector3.down * (2f * t * (1f - t) + 0.16f), new Vector3(0.26f, 0.34f, 0.26f), bulb)
+                    .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+            }
+            if ((int)((x - x0) / 6.5f) % 2 == 0) Decal("LampPool", new Vector3(x - 3f, 0, z), new Vector2(9f, 9f), new Color(1f, 0.6f, 0.28f, 0.5f));
+            prev = next;
+        }
+    }
+
+    /// <summary>산울타리로 두른 공원. 네 방향으로 들어와 가로지를 수 있다.</summary>
     static void BuildPark(UnityEngine.Rect a)
     {
         var hedge = Mat("Hedge", new Color(0.36f, 0.47f, 0.27f));
         Slab("ParkGrass", a.xMin, a.yMin, a.xMax, a.yMax, 0.02f, Textured("ParkGrassTex", "grass.png", 0.05f), 6f);
-        Slab("ParkPath", a.center.x - 1.6f, a.yMin, a.center.x + 1.6f, a.yMax, 0.03f, Textured("PaveTex", "pave.png", 0.2f), 4f);
-        void Hedge(float x, float z, float w, float d) => BikeModel.Rounded("Hedge", town, new Vector3(x, 0.5f, z), new Vector3(w, 1f, d), 0.25f, hedge);
-        foreach (float x in new[] { a.xMin + 0.5f, a.xMax - 0.5f }) Hedge(x, a.center.y, 1f, a.height);
-        foreach (float z in new[] { a.yMin + 0.5f, a.yMax - 0.5f }) Hedge(a.center.x, z, a.width, 1f);
+        Slab("ParkPath", a.center.x - 2.4f, a.yMin, a.center.x + 2.4f, a.yMax, 0.03f, Textured("PaveTex", "pave.png", 0.2f), 4f);
+        Slab("ParkPath", a.xMin, a.center.y - 2.4f, a.xMax, a.center.y + 2.4f, 0.034f, Textured("PaveTex", "pave.png", 0.2f), 4f);
+        void Hedge(float x, float z, float w, float d)
+        {
+            BikeModel.Rounded("Hedge", town, new Vector3(x, 0.5f, z), new Vector3(w, 1f, d), 0.25f, hedge);
+            Solid("HedgeCollider", new Bounds(new Vector3(x, 0.6f, z), new Vector3(w, 1.2f, d)));
+        }
+        const float gate = 3.4f;   // 입구의 절반 폭
+        foreach (int side in new[] { -1, 1 })
+        {
+            float d = a.height / 2f - gate, w = a.width / 2f - gate;
+            foreach (float x in new[] { a.xMin + 0.5f, a.xMax - 0.5f }) Hedge(x, a.center.y + side * (gate + d / 2f), 1f, d);
+            foreach (float z in new[] { a.yMin + 0.5f, a.yMax - 0.5f }) Hedge(a.center.x + side * (gate + w / 2f), z, w, 1f);
+        }
         for (int i = 0; i < 46; i++)
         {
             var p = new Vector3(Mathf.Lerp(a.xMin + 3, a.xMax - 3, (float)rng.NextDouble()), 0, Mathf.Lerp(a.yMin + 3, a.yMax - 3, (float)rng.NextDouble()));
-            if (Mathf.Abs(p.x - a.center.x) > 3.2f) Tree(p);
+            if (Mathf.Abs(p.x - a.center.x) < 4.6f || Mathf.Abs(p.z - a.center.y) < 4.6f || !Clear(p, 5f)) continue;
+            Tree(p);
+            Solid("TreeCollider", new Bounds(p + Vector3.up, new Vector3(0.5f, 2f, 0.5f)));
         }
         for (float z = a.yMin + 8; z < a.yMax; z += 12)
         {
-            Place("Commercial/detail-parasol-a", town, new Vector3(a.center.x + 4.2f, 0, z), 0, 5.5f, Kenney("Commercial", 0));
-            Lamp(new Vector3(a.center.x - 2.2f, 0, z + 5), Vector3.right);
+            if (Mathf.Abs(z - a.center.y) > 5f) Place("Commercial/detail-parasol-a", town, new Vector3(a.center.x + 5.4f, 0, z), 0, 5.5f, Kenney("Commercial", 0));
+            if (Mathf.Abs(z + 5 - a.center.y) > 4f) Lamp(new Vector3(a.center.x - 3.4f, 0, z + 5), Vector3.right, true);
         }
     }
 
@@ -401,7 +518,7 @@ public static partial class TownSceneBuilder
         {
             Lamp(new Vector3(-5.7f, 0, z), Vector3.right);
             Lamp(new Vector3(x1 + 5.7f, 0, z + 8), Vector3.left);
-            if (Mathf.Abs(z + 4 - RoadZ[1]) > 12) Lamp(new Vector3(RoadX[1] - 5.3f, 0, z + 4), Vector3.right, true);
+            if (Mathf.Abs(z + 4 - RoadZ[1]) > 12 && !AtAlley(z + 4, 6f)) Lamp(new Vector3(RoadX[1] - 5.3f, 0, z + 4), Vector3.right, true);
         }
         for (float x = 14; x < x1; x += 21)
         {
@@ -419,18 +536,18 @@ public static partial class TownSceneBuilder
             // 주차된 차 (충돌함). 교차로 가까이와 주문 자리는 비운다
             for (float z = a.yMin + 9; z < a.yMax - 8; z += 13)
             {
-                if (rng.NextDouble() < 0.65) ParkedCar(new Vector3(a.xMin - 2.4f, 0, z), 0);
-                if (rng.NextDouble() < 0.5) ParkedCar(new Vector3(a.xMax + 2.5f, 0, z + 3), 180);
+                if (rng.NextDouble() < 0.6 && !AtAlley(z, 9f)) ParkedCar(new Vector3(a.xMin - 2.4f, 0, z), 0);
+                if (rng.NextDouble() < 0.45 && !AtAlley(z + 3, 9f)) ParkedCar(new Vector3(a.xMax + 2.5f, 0, z + 3), 180);
             }
             if (!park) foreach (float x in new[] { a.xMin + 13, a.xMax - 11 })
                 if (rng.NextDouble() < 0.6) ParkedCar(new Vector3(x, 0, a.yMax + 2.5f), 90);
 
             for (float z = a.yMin + 2; z < a.yMax; z += 15)
             {
-                Place("Suburban/planter", town, new Vector3(a.xMin - 0.6f, 0, z), 90, 3.4f, Kenney("Suburban", rng.Next(4)));
-                Place("Suburban/planter", town, new Vector3(a.xMax + 0.7f, 0, z + 6), 90, 3.4f, Kenney("Suburban", rng.Next(4)));
+                if (!AtAlley(z, 5f)) Place("Suburban/planter", town, new Vector3(a.xMin - 0.6f, 0, z), 90, 3.4f, Kenney("Suburban", rng.Next(4)));
+                if (!AtAlley(z + 6, 5f)) Place("Suburban/planter", town, new Vector3(a.xMax + 0.7f, 0, z + 6), 90, 3.4f, Kenney("Suburban", rng.Next(4)));
             }
-            if (!park) Place("Commercial/detail-parasol-a", town, new Vector3(a.xMin - 1.4f, 0, a.yMin + 27), 0, 5.5f, Kenney("Commercial", 0));
+            if (!park) Place("Commercial/detail-parasol-a", town, new Vector3(a.xMin - 1.4f, 0, a.yMin + 17), 0, 5.5f, Kenney("Commercial", 0));
         }
 
         // 담장 너머 나무
@@ -538,22 +655,44 @@ public static partial class TownSceneBuilder
         }
     }
 
-    static void DressGoal(Transform goal)
+    /// <summary>가게 표시 3개(주황)와 손님 표시(초록). 그 자리마다 사람이 서서 손을 흔든다.</summary>
+    static Beacon[] BuildBeacons(BikeController bike) => Enumerable.Range(0, 4).Select(i =>
     {
-        var glow = BikeModel.Glow("GoalMarker", new Color(0.3f, 0.95f, 0.5f), 0.55f);
-        goal.Find("Zone").gameObject.SetActive(false);
-        foreach (string n in new[] { "Pole", "Sign" }) goal.Find(n).gameObject.SetActive(false);
-        var ring = Part(PrimitiveType.Quad, "Ring", goal, new Vector3(0, 0.05f, 0), new Vector3(6.4f, 6.4f, 1), Additive("Ring", "ring.png", new Color(0.4f, 1f, 0.6f)));
-        ring.localRotation = Quaternion.Euler(90, 0, 0);
+        bool shop = i < 3;
+        string key = shop ? "Shop" : "";
+        var tint = shop ? new Color(1f, 0.56f, 0.16f) : new Color(0.4f, 1f, 0.6f);
+        var glow = shop ? BikeModel.Glow("ShopMarker", new Color(1f, 0.42f, 0.08f), 0.8f) : BikeModel.Glow("GoalMarker", new Color(0.3f, 0.95f, 0.5f), 0.55f);
+        var beacon = new GameObject(shop ? "ShopBeacon" : "CustomerBeacon").AddComponent<Beacon>();
+        beacon.bike = bike;
+        var marks = new GameObject("Marks").transform;
+        marks.SetParent(beacon.transform, false);
+        beacon.marks = marks.gameObject;
+        beacon.ring = Part(PrimitiveType.Quad, "Ring", marks, new Vector3(0, 0.06f, 0), Vector3.one * 8.4f, Additive("Ring" + key, "ring.png", tint));
+        beacon.ring.localRotation = Quaternion.Euler(90, 0, 0);
         // 지붕 너머로도 보이는 빛기둥
-        var beam = Part(PrimitiveType.Cylinder, "Beam", goal, new Vector3(0, 14f, 0), new Vector3(1.6f, 14f, 1.6f), Additive("Beam", "beam.png", new Color(0.4f, 1f, 0.6f, 0.5f)));
-        beam.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
-        // 지도 핀 모양
-        Part(PrimitiveType.Sphere, "Pin", goal, new Vector3(0, 4.4f, 0), Vector3.one * 1.15f, glow);
-        var tip = Part(PrimitiveType.Cube, "PinTip", goal, new Vector3(0, 3.8f, 0), Vector3.one * 0.6f, glow);
-        tip.localRotation = Quaternion.FromToRotation(new Vector3(1, 1, 1).normalized, Vector3.up);
-        Part(PrimitiveType.Sphere, "PinDot", goal, new Vector3(0, 4.4f, 0.32f), Vector3.one * 0.62f, Mat("PinDot", Color.white));
-    }
+        Part(PrimitiveType.Cylinder, "Beam", marks, new Vector3(0, 14f, 0), new Vector3(1.6f, 14f, 1.6f), Additive("Beam" + key, "beam.png", new Color(tint.r, tint.g, tint.b, 0.5f)))
+            .GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+        beacon.pin = new GameObject("Pin").transform;
+        beacon.pin.SetParent(marks, false);
+        beacon.pin.localPosition = Vector3.up * 4.4f;
+        Part(PrimitiveType.Sphere, "Head", beacon.pin, Vector3.zero, Vector3.one * 1.15f, glow);
+        Part(PrimitiveType.Cube, "Tip", beacon.pin, Vector3.down * 0.6f, Vector3.one * 0.6f, glow).localRotation = Quaternion.FromToRotation(new Vector3(1, 1, 1).normalized, Vector3.up);
+        Part(PrimitiveType.Sphere, "Dot", beacon.pin, new Vector3(0, 0, 0.32f), Vector3.one * 0.62f, Mat("PinDot", Color.white));
+
+        // 사장님(흰 모자, 앞치마) 또는 손님
+        beacon.person = Figure(beacon.transform, shop ? 1 + i : 0, out beacon.armL, out beacon.armR, out _, out _);
+        if (shop)
+        {
+            var white = Mat("Bowl", new Color(0.97f, 0.95f, 0.9f));
+            Part(PrimitiveType.Cylinder, "Hat", beacon.person, new Vector3(0, 1.74f, -0.02f), new Vector3(0.4f, 0.13f, 0.4f), white);
+            Part(PrimitiveType.Sphere, "HatTop", beacon.person, new Vector3(0, 1.9f, -0.02f), new Vector3(0.52f, 0.28f, 0.52f), white);
+            BikeModel.Rounded("Apron", beacon.person, new Vector3(0, 0.78f, 0.13f), new Vector3(0.38f, 0.5f, 0.12f), 0.05f, white);
+        }
+        beacon.person.localScale = Vector3.one * 1.2f;   // 멀리서도 보이게 조금 크게
+        SetLayer(beacon.transform, IgnoreRaycastLayer);
+        beacon.gameObject.SetActive(false);
+        return beacon;
+    }).ToArray();
 
     // ---- 빛 흉내: 실제 조명 대신 더해지는 그림을 써서 웹에서도 가볍다 ----
 
@@ -580,7 +719,7 @@ public static partial class TownSceneBuilder
         e.SetBursts(new[] { new ParticleSystem.Burst(0f, 1) });
     }
 
-    static Material Additive(string name, string texture, Color color)
+    internal static Material Additive(string name, string texture, Color color)
     {
         var m = LoadOrMake(Mats + "Add_" + name + ".mat", () => new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")));
         m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(texture == null ? Mats + "SoftCircle.png" : Tex + texture));

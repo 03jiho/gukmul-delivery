@@ -19,7 +19,7 @@ namespace Gukmul
         void Awake()
         {
             resume.onClick.AddListener(() => Set(false));
-            retry.onClick.AddListener(() => { Set(false); gm.Retry(); });
+            retry.onClick.AddListener(() => { Set(false); gm.Prepare(); });
             title.onClick.AddListener(() => { Set(false); gm.ShowTitle(); });
             music.onClick.AddListener(() => { GameAudio.MusicOn = !GameAudio.MusicOn; Labels(); sound.Click(); });
             effects.onClick.AddListener(() => { GameAudio.EffectsOn = !GameAudio.EffectsOn; Labels(); sound.Click(); });
@@ -40,10 +40,10 @@ namespace Gukmul
                 Set(!Paused);
         }
 
-        /// <summary>주문을 받거나 운전하는 중에만 멈출 수 있다.</summary>
+        /// <summary>영업 준비나 운전하는 중에만 멈출 수 있다.</summary>
         public void Set(bool paused)
         {
-            if (paused == Paused || paused && gm.Phase != Phase.Order && gm.Phase != Phase.Drive) return;
+            if (paused == Paused || paused && gm.Phase != Phase.Ready && gm.Phase != Phase.Drive) return;
             if (paused) timeScale = Time.timeScale;
             Time.timeScale = paused ? 0f : timeScale;
             Paused = paused;

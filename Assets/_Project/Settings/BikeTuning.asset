@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 04bcebecde0d5e64fb84d3bd464ea077, type: 3}
   m_Name: BikeTuning
   m_EditorClassIdentifier: Gukmul::Gukmul.BikeTuning
-  maxSpeed: 16
-  acceleration: 9.5
-  brakeDeceleration: 12
+  maxSpeed: 20
+  acceleration: 11
+  brakeDeceleration: 15
   coastDrag: 0.5
   throttleResponse: 5
   gentleFactor: 0.55

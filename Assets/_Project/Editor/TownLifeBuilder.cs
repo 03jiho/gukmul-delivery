@@ -5,7 +5,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
-using static PrototypeSceneBuilder;
+using static GameplayBuilder;
 
 /// <summary>동네에 생기 넣기: 신호등, 도는 차, 보행자, 비.</summary>
 public static partial class TownSceneBuilder
@@ -23,6 +23,7 @@ public static partial class TownSceneBuilder
         var gm = Object.FindAnyObjectByType<GameManager>();
         gm.traffic = traffic;
         gm.weather = BuildWeather(umbrellas);
+        gm.weather.headLight = bike.GetComponentInChildren<Light>();
     }
 
     // ---- 신호등 ----
@@ -95,11 +96,16 @@ public static partial class TownSceneBuilder
         var outer = LoopPath(7f, (x0 - Lane, z0 - Lane), (x1 + Lane, z0 - Lane), (x1 + Lane, z1 + Lane), (x0 - Lane, z1 + Lane));
         var southEast = LoopPath(5f, (xm + Lane, z0 + Lane), (xm + Lane, zm - Lane), (x1 - Lane, zm - Lane), (x1 - Lane, z0 + Lane));
         var northWest = LoopPath(5f, (x0 + Lane, zm + Lane), (x0 + Lane, z1 - Lane), (xm - Lane, z1 - Lane), (xm - Lane, zm + Lane));
+        var southWest = LoopPath(5f, (x0 + Lane, z0 + Lane), (x0 + Lane, zm - Lane), (xm - Lane, zm - Lane), (xm - Lane, z0 + Lane));
+        var northEast = LoopPath(5f, (xm + Lane, zm + Lane), (xm + Lane, z1 - Lane), (x1 - Lane, z1 - Lane), (x1 - Lane, zm + Lane));
+        // 앞에 있는 차부터 나온다. 뒤쪽은 날이 갈수록 늘어나는 차
         var start = new[]
         {
             (inner, x0 + Lane, 58f), (inner, 92f, z1 - Lane), (inner, x1 - Lane, 120f), (inner, 30f, z0 + Lane),
             (outer, x0 - Lane, 110f), (outer, x0 - Lane, 40f), (outer, 80f, z0 - Lane), (outer, x1 + Lane, 52f), (outer, 70f, z1 + Lane),
             (southEast, xm + Lane, 30f), (southEast, 95f, zm - Lane), (northWest, xm - Lane, 130f), (northWest, 25f, zm + Lane),
+            (southWest, 30f, zm - Lane), (northEast, 88f, zm + Lane), (outer, 30f, z0 - Lane), (outer, 105f, z1 + Lane),
+            (southWest, xm - Lane, 45f), (northEast, xm + Lane, 118f), (outer, x1 + Lane, 105f), (outer, x0 - Lane, 75f),
         };
         return start.Select((c, i) =>
         {
@@ -189,36 +195,15 @@ public static partial class TownSceneBuilder
     /// <summary>머리가 큰 귀여운 사람. 배달원과 같은 도형으로 만든다.</summary>
     static Pedestrian Person(Transform root, int i, List<GameObject> umbrellas)
     {
-        var top = Mat("Clothes" + i % Clothes.Length, Clothes[i % Clothes.Length]);
-        var pants = Mat("Pants", new Color(0.24f, 0.24f, 0.36f));
-        var skin = Mat("Skin", new Color(1f, 0.8f, 0.64f));
-        var hair = i % 4 == 3 ? Mat("HairGray", new Color(0.78f, 0.76f, 0.78f)) : Mat("Hair", new Color(0.2f, 0.13f, 0.13f));
-
         var go = new GameObject("Person");
         go.transform.SetParent(root, false);
         var rb = go.AddComponent<Rigidbody>();
         rb.isKinematic = true;
         rb.interpolation = RigidbodyInterpolation.Interpolate;
-        var body = new GameObject("Body").transform;
-        body.SetParent(go.transform, false);
         var p = go.AddComponent<Pedestrian>();
-        p.body = body;
+        var body = p.body = Figure(go.transform, i, out _, out _, out p.legL, out p.legR);
         p.speed = 1.8f + i % 3 * 0.15f;
         p.rest = 1.5f + i % 4 * 0.5f;
-        Transform Leg(float x)
-        {
-            var hip = new GameObject("Leg").transform;
-            hip.SetParent(body, false);
-            hip.localPosition = new Vector3(x, 0.55f, 0);
-            Part(PrimitiveType.Capsule, "Shin", hip, new Vector3(0, -0.26f, 0), new Vector3(0.17f, 0.3f, 0.17f), pants);
-            return hip;
-        }
-        p.legL = Leg(-0.11f);
-        p.legR = Leg(0.11f);
-        BikeModel.Rounded("Torso", body, new Vector3(0, 0.84f, 0), new Vector3(0.48f, 0.66f, 0.34f), 0.15f, top);
-        foreach (float x in new[] { -0.28f, 0.28f }) Part(PrimitiveType.Capsule, "Arm", body, new Vector3(x, 0.86f, 0.02f), new Vector3(0.14f, 0.27f, 0.14f), top);
-        Part(PrimitiveType.Sphere, "Face", body, new Vector3(0, 1.38f, 0.03f), Vector3.one * 0.46f, skin);
-        Part(PrimitiveType.Sphere, "Hair", body, new Vector3(0, 1.45f, -0.05f), new Vector3(0.5f, 0.44f, 0.48f), hair);
 
         var umbrella = new GameObject("Umbrella").transform;
         umbrella.SetParent(body, false);
@@ -234,6 +219,35 @@ public static partial class TownSceneBuilder
         NoSmallShadows(go.transform, 0.48f);
         SetLayer(go.transform, IgnoreRaycastLayer);
         return p;
+    }
+
+    /// <summary>머리가 큰 귀여운 사람 모형. 팔과 다리는 어깨와 엉덩이를 축으로 돌릴 수 있다.</summary>
+    static Transform Figure(Transform root, int i, out Transform armL, out Transform armR, out Transform legL, out Transform legR)
+    {
+        var top = Mat("Clothes" + i % Clothes.Length, Clothes[i % Clothes.Length]);
+        var pants = Mat("Pants", new Color(0.24f, 0.24f, 0.36f));
+        var skin = Mat("Skin", new Color(1f, 0.8f, 0.64f));
+        var hair = i % 4 == 3 ? Mat("HairGray", new Color(0.78f, 0.76f, 0.78f)) : Mat("Hair", new Color(0.2f, 0.13f, 0.13f));
+        var body = new GameObject("Body").transform;
+        body.SetParent(root, false);
+        Transform Joint(string name, Vector3 at, float down, Vector3 size, Material m)
+        {
+            var joint = new GameObject(name).transform;
+            joint.SetParent(body, false);
+            joint.localPosition = at;
+            Part(PrimitiveType.Capsule, "Limb", joint, new Vector3(0, -down, 0), size, m);
+            return joint;
+        }
+        legL = Joint("Leg", new Vector3(-0.11f, 0.55f, 0), 0.26f, new Vector3(0.17f, 0.3f, 0.17f), pants);
+        legR = Joint("Leg", new Vector3(0.11f, 0.55f, 0), 0.26f, new Vector3(0.17f, 0.3f, 0.17f), pants);
+        BikeModel.Rounded("Torso", body, new Vector3(0, 0.84f, 0), new Vector3(0.48f, 0.66f, 0.34f), 0.15f, top);
+        armL = Joint("Arm", new Vector3(-0.27f, 1.06f, 0.02f), 0.2f, new Vector3(0.14f, 0.27f, 0.14f), top);
+        armR = Joint("Arm", new Vector3(0.27f, 1.06f, 0.02f), 0.2f, new Vector3(0.14f, 0.27f, 0.14f), top);
+        Part(PrimitiveType.Sphere, "Face", body, new Vector3(0, 1.38f, 0.03f), Vector3.one * 0.46f, skin);
+        Part(PrimitiveType.Sphere, "Hair", body, new Vector3(0, 1.45f, -0.05f), new Vector3(0.5f, 0.44f, 0.48f), hair);
+        var eye = Mat("Tire", new Color(0.13f, 0.12f, 0.15f));
+        foreach (float x in new[] { -0.09f, 0.09f }) Part(PrimitiveType.Sphere, "Eye", body, new Vector3(x, 1.39f, 0.245f), new Vector3(0.05f, 0.075f, 0.03f), eye);
+        return body;
     }
 
     // ---- 비 ----
@@ -254,6 +268,18 @@ public static partial class TownSceneBuilder
             m.SetColor("_Sun", new Color(0.5f, 0.28f, 0.2f));
             m.SetColor("_CloudLit", new Color(0.55f, 0.45f, 0.52f));
             m.SetFloat("_CloudAmount", 0.8f);
+            return m;
+        });
+
+        w.nightSky = LoadOrMake(Mats + "NightSky.mat", () =>
+        {
+            var m = new Material(AssetDatabase.LoadAssetAtPath<Shader>(Root + "/Art/Shaders/DuskSky.shader"));
+            m.SetColor("_Horizon", new Color(0.42f, 0.2f, 0.36f));
+            m.SetColor("_Middle", new Color(0.13f, 0.1f, 0.28f));
+            m.SetColor("_Top", new Color(0.03f, 0.04f, 0.14f));
+            m.SetColor("_Sun", new Color(0.3f, 0.14f, 0.2f));
+            m.SetColor("_CloudLit", new Color(0.24f, 0.18f, 0.36f));
+            m.SetFloat("_CloudAmount", 0.45f);
             return m;
         });
 

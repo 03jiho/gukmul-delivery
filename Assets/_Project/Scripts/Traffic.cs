@@ -27,9 +27,10 @@ namespace Gukmul
         static readonly RaycastHit[] hits = new RaycastHit[16];
 
         /// <summary>모두 처음 자리로. 새 주문을 시작할 때마다 같은 상황에서 출발한다.</summary>
-        public void Restart()
+        public void Restart(int carCount = int.MaxValue)
         {
             Clock = 0f;
+            for (int i = 0; i < cars.Length; i++) cars[i].gameObject.SetActive(i < carCount);
             foreach (var s in signals) { s.Show(this); s.BikeInside = s.Contains(bike.transform.position); }
             foreach (var c in cars) c.Restart(bike.transform.position);
             foreach (var p in people) p.Restart();
@@ -46,7 +47,7 @@ namespace Gukmul
                 if (inside && !s.BikeInside && s.RanRed(this, bike.transform.position)) Report(Violation.Signal);
                 s.BikeInside = inside;
             }
-            foreach (var c in cars) c.Step(this, dt);
+            foreach (var c in cars) if (c.isActiveAndEnabled) c.Step(this, dt);
             foreach (var p in people) p.Step(this, dt);
         }
 
